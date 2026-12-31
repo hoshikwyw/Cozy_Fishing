@@ -110,6 +110,72 @@ def cut(name, file, cols, rows, scale, largest_only, anchor, min_alpha=40):
     }
 
 
+# Things on a map the angler can step behind. For each: a loose outline (tight along the
+# bottom, where it meets the ground), and how far behind its top edge she may tuck herself.
+# The exact shape is found by colour: whatever inside the outline is not grass or water.
+OCCLUDERS = {
+    "map": {
+        "cabin": dict(lift=60, water=True, poly=[(72, 418), (150, 252), (250, 258), (352, 318), (428, 428), (404, 452), (402, 540),
+                                                  (388, 544), (300, 570), (256, 594), (240, 600), (200, 598), (176, 588), (150, 580),
+                                                  (92, 560), (84, 500)]),
+        "stall": dict(lift=55, water=False, poly=[(703, 559), (772, 488), (908, 536), (949, 583), (950, 640), (960, 690), (954, 728),
+                                                   (915, 730), (902, 758), (858, 760), (846, 750), (800, 722), (759, 697), (740, 690),
+                                                   (720, 688), (700, 690), (674, 686), (672, 630), (700, 620), (696, 612)]),
+        # the two stools stand in front of the stall, so they are separate things
+        "stool1": dict(lift=26, water=False, poly=[(702, 676), (750, 676), (752, 734), (702, 734)]),
+        "stool2": dict(lift=26, water=False, poly=[(763, 700), (812, 700), (812, 760), (763, 760)]),
+        "bench": dict(lift=30, water=True, poly=[(888, 366), (900, 352), (996, 332), (1018, 340), (1020, 376), (1046, 388), (1034, 424),
+                                                  (1000, 414), (940, 440), (936, 454), (924, 454), (906, 440), (898, 428), (892, 400)]),
+    },
+    "reedsMap": {
+        "hide": dict(lift=55, water=True, poly=[(86, 474), (140, 400), (318, 356), (378, 456), (362, 470), (360, 556), (206, 620),
+                                                 (172, 610), (120, 588), (110, 566), (110, 490)]),
+    },
+}
+STEP = 4  # width in pixels of one column of the "cannot walk here" profile
+
+
+def occluders():
+    from PIL import ImageDraw
+    out = {}
+    for map_name, things in OCCLUDERS.items():
+        bg = np.array(Image.open(os.path.join(RAW, MAPS[map_name][0])).convert("RGB")).astype(int)
+        out[map_name] = []
+        for name, spec in things.items():
+            xs = [p[0] for p in spec["poly"]]; ys = [p[1] for p in spec["poly"]]
+            x0, y0, x1, y1 = min(xs), min(ys), max(xs) + 1, max(ys) + 1
+            outline = Image.new("L", (x1 - x0, y1 - y0), 0)
+            ImageDraw.Draw(outline).polygon([(x - x0, y - y0) for x, y in spec["poly"]], fill=255)
+            sub = bg[y0:y1, x0:x1]
+            r, g, b = sub[..., 0], sub[..., 1], sub[..., 2]
+            ground = (g > r + 2) & (g > b + 18)
+            if spec["water"]:
+                ground |= (b > r + 10) & (g > r)
+            mask = (np.array(outline) > 0) & ~ground
+            mask = ndimage.binary_opening(mask, iterations=1)
+            mask = ndimage.binary_closing(mask, iterations=2)
+            labels, n = ndimage.label(mask)
+            sizes = ndimage.sum(mask, labels, range(1, n + 1))
+            mask = np.isin(labels, [i + 1 for i in range(n) if sizes[i] > 120])
+            mask = ndimage.binary_fill_holes(mask)
+            soft = ndimage.gaussian_filter(mask.astype(float), 0.7)
+            rgba = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
+            rgba[..., :3] = sub
+            rgba[..., 3] = np.clip(soft * 255, 0, 255)
+            file = f"{OUT}/over-{map_name}-{name}.png"
+            Image.fromarray(rgba).save(file)
+            cols = []
+            for cx in range(0, x1 - x0, STEP):
+                rows = np.nonzero(mask[:, cx:cx + STEP].any(axis=1))[0]
+                if len(rows) == 0 or rows.max() - rows.min() < spec["lift"]:
+                    cols.append([int(y0 + rows.max()), 0] if len(rows) else None)  # too low to block: only drawn in front
+                else:
+                    cols.append([int(y0 + rows.max()), int(y0 + rows.min() + spec["lift"])])
+            out[map_name].append({"name": name, "src": file, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "step": STEP, "cols": cols})
+            print("occluder", map_name, name, (x0, y0, x1 - x0, y1 - y0))
+    return out
+
+
 def lamp_overlay():
     """The lamp post, lifted off the map so the angler can walk behind it."""
     bg = np.array(Image.open(os.path.join(RAW, "home-dock-day.jpeg")).convert("RGB")).astype(int)
@@ -145,6 +211,8 @@ def main():
     with open(os.path.join(OUT, "atlas.js"), "w", encoding="utf-8") as fh:
         fh.write("// Written by tools/cut_sprites.py. Do not edit by hand.\n")
         fh.write("window.ATLAS = " + json.dumps(atlas, indent=1) + ";\n")
+        # cols: for each column [bottom, top of the part that cannot be walked into (0 = none)]
+        fh.write("window.OCCLUDERS = " + json.dumps(occluders()) + ";\n")
     for k, v in atlas.items():
         print(k, {a: b for a, b in v.items() if a != "sizes"})
 

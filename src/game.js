@@ -20,6 +20,20 @@
     img[n].src = ATLAS[n].src;
   }
 
+  // buildings and furniture she can step behind: each is cut into narrow strips, so that every
+  // strip can be drawn in front of or behind a character by comparing where they stand
+  for (const list of Object.values(OCCLUDERS)) {
+    for (const o of list) {
+      o.img = new Image(); o.img.src = o.src;
+      o.strips = [];
+      const per = 4; // columns per strip
+      for (let i = 0; i < o.cols.length; i += per) {
+        const part = o.cols.slice(i, i + per).filter(Boolean);
+        if (part.length) o.strips.push({ sx: i * o.step, w: per * o.step, y: Math.max(...part.map(c => c[0])) });
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ helpers
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -54,10 +68,7 @@
 
   // Things that cannot be walked through: the whole shape of each painted object.
   const BLOCKS = [
-    [[80, 412], [160, 262], [245, 275], [350, 325], [420, 430], [394, 470], [392, 574], [250, 604], [180, 602], [84, 566]], // cabin
     [[386, 462], [432, 432], [500, 436], [540, 470], [528, 512], [470, 528], [410, 520]], // stone pond
-    [[890, 340], [1044, 340], [1044, 446], [890, 446]], // bench
-    [[700, 562], [775, 486], [902, 528], [954, 580], [948, 722], [884, 762], [760, 762], [700, 716], [670, 692], [670, 628]], // tea stall
     [[996, 534], [1152, 574], [1152, 692], [996, 652]], // washing line
     [[760, 420], [786, 420], [786, 442], [760, 442]], // lamp post
     [[1092, 300], [1248, 290], [1248, 378], [1098, 374]], // big rock
@@ -113,7 +124,6 @@
       id: 'reeds', name: 'Reed Shallows', img: 'reedsMap',
       land: reedsLand, deck: reedsDeck, water: reedsWater,
       blocks: [
-        [[95, 470], [180, 395], [320, 365], [372, 455], [358, 565], [215, 615], [120, 590]], // bird hide
         [[722, 585], [880, 600], [880, 682], [848, 685], [722, 655]], // Juno's shelf of jars
         [[893, 632], [985, 632], [985, 672], [893, 672]], // rock
       ],
@@ -171,9 +181,14 @@
     if (x < 8 || x > W - 8 || y > H - 6) return false;
     if (!place.land(x, y)) return false;
     for (const b of place.blocks) if (inPoly(x, y, b)) return false;
+    for (const o of OCCLUDERS[place.img] || []) {
+      if (x < o.x || x >= o.x + o.w) continue;
+      const c = o.cols[Math.floor((x - o.x) / o.step)];
+      if (c && c[1] && y >= c[1] && y <= c[0] + 2) return false;
+    }
     return true;
   }
-  const canStand = (x, y) => freeAt(x, y) && freeAt(x - 11, y) && freeAt(x + 11, y) && freeAt(x, y - 5);
+  const canStand = (x, y) => freeAt(x, y) && freeAt(x - 8, y) && freeAt(x + 8, y) && freeAt(x, y - 4);
 
   // ---------------------------------------------------------------------- fish
   // sheet, frame, name, where on this dock it bites (weights per time of day), length in cm, fight, text
@@ -229,7 +244,7 @@
   // -------------------------------------------------------------- neighbours
   // want: a fish id, or 'any'. Each wish is asked once, hinted at after that, and thanked with a gift.
   const NPCS = [
-    { id: 'odalys', name: 'Odalys', f: 0, x: 646, y: 708, size: 1, when: ['dawn', 'day', 'dusk'],
+    { id: 'odalys', name: 'Odalys', f: 0, x: 640, y: 742, size: 1, when: ['dawn', 'day', 'dusk'],
       hello: ['Oh! You must be the one who took the cabin. I am Odalys. Tea on this side, bait on that side.',
         'Forty years and I have never once mixed them up. Well. Once.'],
       wishes: [
@@ -361,8 +376,8 @@
   function npcInWay(x, y) {
     for (const n of NPCS) {
       if (n.alpha < 0.5) continue;
-      const d = Math.hypot(n.x - x, (n.y - y) * 1.8);
-      if (d < 30 && d < Math.hypot(n.x - wren.x, (n.y - wren.y) * 1.8)) return true;
+      const d = Math.hypot(n.x - x, (n.y - y) * 2);
+      if (d < 22 && d < Math.hypot(n.x - wren.x, (n.y - wren.y) * 2)) return true;
     }
     return false;
   }
@@ -714,12 +729,24 @@
     }
     wren.moving = false;
     if (!dx && !dy) return;
-    const len = Math.hypot(dx, dy), speed = 104;
-    const sx = dx / len * speed * dt, sy = dy / len * speed * dt * 0.85;
+    // if the way is blocked, try a little to either side, so she slides round things instead of stopping
+    const heading = Math.atan2(dy, dx), step = 104 * dt, side = wren.side || 1;
     let moved = false;
-    if (canGo(wren.x + sx, wren.y + sy)) { wren.x += sx; wren.y += sy; moved = true; }
-    else if (sx && canGo(wren.x + sx, wren.y)) { wren.x += sx; moved = true; }
-    else if (sy && canGo(wren.x, wren.y + sy)) { wren.y += sy; moved = true; }
+    for (const off of [0, 0.4 * side, -0.4 * side, 0.8 * side, -0.8 * side, 1.25 * side, -1.25 * side]) {
+      const a = heading + off, k = off ? 0.92 : 1;
+      const nx = wren.x + Math.cos(a) * step * k, ny = wren.y + Math.sin(a) * step * k * 0.85;
+      if (!canGo(nx, ny)) continue;
+      wren.x = nx; wren.y = ny; moved = true;
+      if (off) wren.side = Math.sign(off);
+      break;
+    }
+    // a clicked spot that cannot be reached is given up after a moment
+    if (wren.target) {
+      if (wren.target !== wren.lastTarget) { wren.lastTarget = wren.target; wren.bestD = Infinity; wren.stuck = 0; }
+      const d = dist(wren.x, wren.y, wren.target[0], wren.target[1]);
+      if (d < wren.bestD - 1.5) { wren.bestD = d; wren.stuck = 0; } else wren.stuck += dt;
+      if (wren.stuck > 0.8) { wren.target = null; wren.goTalk = null; }
+    }
     if (!moved) { wren.target = null; return; }
     wren.moving = true; wren.walkT += dt;
     for (const e of place.exits) {
@@ -908,6 +935,9 @@
       } });
     }
     for (const [sheet, f, x, y, size] of place.props || []) things.push({ y, draw: () => frame(sheet, f, x, y, size) });
+    for (const o of OCCLUDERS[place.img] || []) {
+      for (const st of o.strips) things.push({ y: st.y, draw: () => ctx.drawImage(o.img, st.sx, 0, st.w + 1, o.h, o.x + st.sx, o.y, st.w + 1, o.h) });
+    }
     for (const o of place.overlays || []) {
       things.push({ y: o.y, draw: () => {
         ctx.save(); ctx.beginPath();
@@ -1283,6 +1313,8 @@
   function drawDebug() {
     ctx.strokeStyle = 'red'; ctx.lineWidth = 2;
     for (const b of place.blocks) { ctx.beginPath(); b.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,0,0,0.35)';
+    for (const o of OCCLUDERS[place.img] || []) o.cols.forEach((c, i) => { if (c && c[1]) ctx.fillRect(o.x + i * o.step, c[1], o.step, c[0] - c[1]); });
     ctx.fillStyle = 'rgba(0,255,255,0.35)';
     for (let x = 8; x < W; x += 16) for (let y = 8; y < H; y += 16) if (isWater(x, y)) ctx.fillRect(x - 2, y - 2, 4, 4);
     ctx.fillStyle = 'rgba(255,255,0,0.5)';
@@ -1317,7 +1349,7 @@
     startWait(999);
   }
 
-  let last = 0;
+  let last = 0, simulate = +params.get('sim') || 0;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
@@ -1326,6 +1358,7 @@
       ctx.fillStyle = '#27364a'; ctx.fillRect(0, 0, W, H);
     } else {
       update(dt);
+      if (simulate) { for (let i = 0; i < simulate; i++) update(1 / 60); simulate = 0; } // for testing: skip ahead
       drawWorld();
       if (DEBUG) drawDebug();
       drawUI();
@@ -1333,5 +1366,6 @@
     requestAnimationFrame(loop);
   }
   if (params.get('demo')) demo(params.get('demo'));
+  for (const k of (params.get('hold') || '').split(',')) if (k) keys[k] = true; // for testing: keys held from the start
   requestAnimationFrame(loop);
 })();

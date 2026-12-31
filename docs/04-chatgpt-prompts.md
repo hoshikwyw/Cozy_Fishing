@@ -420,3 +420,77 @@ spotted in faded coral and teal.
 | 15 | `willow-creek-day.png` | ☐ |
 | 16 | `props-creek.png` | ☐ |
 | 17 | `fish-4.png` (optional) | ☐ |
+
+---
+
+# Lily Cove
+
+Attach `home-dock-day.jpeg` to the map prompt. Lily Cove lies east of Home Dock, so its path comes in on the left.
+
+## 18. Lily Cove map → `lily-cove-day.png`
+
+Size: landscape, the same size as the other maps. No people or animals, and no boat on the water.
+
+```text
+Same style, same slanted top-down viewing angle and same scale as the attached map. This is
+the next place along the same lake shore, to the east: a small sheltered bay. A game map
+background with no characters and no animals in it, and no boat on the water. Clear soft
+daylight, even flat lighting, no strong shadows.
+
+The upper half is the calm water of the bay, scattered with many green lily pads and a few
+white and pale pink water lilies, with clear open water between the groups of pads. Reeds grow
+at the far left and far right edges of the water. The lower half is grassy shore.
+
+On the right of the shore stands a wooden boathouse of weathered planks with a reed-thatched
+roof and wide open double doors facing the water. From its doors a wide, gently sloping wooden
+slipway of planks runs straight down into the water. Beside the boathouse, on the grass: an
+upturned wooden rowing boat hull resting on two trestles, a coil of thick rope, a few planks
+and a small workbench.
+
+In the middle of the shore a short, low, flat wooden jetty of weathered planks reaches out
+into the bay among the lily pads. It is wide enough to walk on, has no railing, and nothing
+covers it. One mooring post stands in the water at its far end.
+
+A winding dirt path enters at the left edge about halfway down the picture and leads across
+the shore to the jetty and on to the boathouse, where it ends. Elsewhere: mossy fieldstones,
+wildflowers, open walkable grass.
+
+[STYLE]
+```
+
+## 19. Lily Cove props → `props-cove.png`
+
+Size: landscape. Attach `lily-cove-day.png`.
+
+```text
+Same style and viewing angle as the attached map. The following objects, each painted
+separately on a transparent background, evenly spaced in a row, not touching, with no ground,
+no water and no shadow under them: a small empty wooden rowing boat seen from above at a
+slant, afloat, with two oars resting inside it; a group of three green lily pads with one open
+white water lily; a group of two green lily pads with one closed pale pink lily bud; a coil of
+thick rope.
+
+[STYLE]
+```
+
+## 20. Two new fish → `fish-5.png`
+
+Size: landscape. Optional: the cove already has Pudding Carp and Lily Sunfish.
+
+```text
+Same style and same layout as the last fish picture: two fish side by side on a transparent
+background, well separated, side view, facing left, friendly and slightly round rather than
+realistic, with a dot eye.
+
+1. Petal Rudd: deep-bodied and pale gold, with soft rose-pink fins and large shining scales.
+2. Boathouse Eel: long and slender in one gentle S-shaped curve, olive brown with a cream
+belly, a small contented smile, a low fin running along its back.
+
+[STYLE]
+```
+
+| # | File | Got it |
+|---|---|---|
+| 18 | `lily-cove-day.png` | ☐ |
+| 19 | `props-cove.png` | ☐ |
+| 20 | `fish-5.png` (optional) | ☐ |
