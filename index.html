@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Cozy Fishing</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #27364a; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; touch-action: none; border-radius: 10px;
+           box-shadow: 0 10px 40px rgba(0, 0, 0, .35); cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Cozy Fishing: a quiet lake, a dock and a fishing rod"></canvas>
+<script src="assets/game/atlas.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
