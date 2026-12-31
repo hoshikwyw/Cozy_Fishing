@@ -273,3 +273,75 @@ lake; a ginger cat's brass bell; a folded hand-drawn map.
 | 11 | `items.png` | ☐ |
 
 Numbers 1 to 4 and 9 are enough for a first playable dock. The other five places get their map prompts once Home Dock works.
+
+---
+
+# Reed Shallows
+
+Same ChatGPT conversation if possible. Attach `home-dock-day.jpeg` to both map prompts so the paint, the angle and the scale match. Reed Shallows lies west of Home Dock, so its path comes in on the right.
+
+## 12. Reed Shallows map → `reed-shallows-day.png`
+
+Size: landscape, the same size as the Home Dock map. No people or animals.
+
+```text
+Same style, same slanted top-down viewing angle and same scale as the attached map. This is
+the next place along the same lake shore, to the west. A game map background with no
+characters and no animals in it. Clear soft daylight, even flat lighting, no strong shadows.
+
+The upper half is shallow lake water crowded with tall reeds and cattails, with open pools of
+calm water between them. The lower half is grassy shore.
+
+A wide, flat wooden boardwalk of weathered planks starts on the grass in the middle of the
+shore and zigzags out through the reeds into the water in three straight sections, ending in a
+square wooden platform over an open pool. The boardwalk is clearly visible along its whole
+length, wide enough to walk on, with no railing and nothing covering it.
+
+On the shore, well separated with open walkable grass between them: a small wooden bird hide
+with a reed-thatched roof and a long narrow window (left); a low wooden shelf holding a row of
+glass jars (right of centre); a few mossy fieldstones; wildflowers. A row of five flat stepping
+stones leads from the right side of the shore out to a tiny grassy islet with one cattail
+clump.
+
+A winding dirt path crosses the lower part of the shore from the right edge to the left edge
+of the picture, entering the right edge about three quarters of the way down.
+
+[STYLE]
+```
+
+## 13. Reed Shallows props → `props-reeds.png`
+
+Size: landscape. Attach `reed-shallows-day.png`. These are drawn over the angler when she walks behind them.
+
+```text
+Same style and viewing angle as the attached map. The following objects, each painted
+separately on a transparent background, evenly spaced in a row, not touching, with no ground,
+no water and no shadow under them: a tall clump of reeds and cattails; a second, wider and
+shorter clump of reeds; the wooden bird hide with its reed-thatched roof; the low wooden shelf
+with a row of glass jars.
+
+[STYLE]
+```
+
+## 14. Two new fish → `fish-3.png`
+
+Size: landscape. Optional: the Shallows already has Reed Perch and Teacup Loach.
+
+```text
+Same style and same layout as the earlier fish pictures: fish on a transparent background,
+side view, facing left, friendly and slightly round rather than realistic, with a dot eye.
+Two fish side by side, well separated, the same size on the page as the earlier ones.
+
+1. Bulrush Tench: stout and smooth, deep olive green with a soft golden belly, small red-brown
+eye, rounded fins.
+2. Dragonfly Darter: very small and slender, pale sand colour with a shimmering teal stripe
+and almost transparent fins.
+
+[STYLE]
+```
+
+| # | File | Got it |
+|---|---|---|
+| 12 | `reed-shallows-day.png` | ☐ |
+| 13 | `props-reeds.png` | ☐ |
+| 14 | `fish-3.png` (optional) | ☐ |

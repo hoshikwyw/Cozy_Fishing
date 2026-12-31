@@ -49,7 +49,7 @@
   }
   const DOCK = { x0: 562, x1: 690, y0: 226, y1: 424 };
   const onDock = (x, y) => x >= DOCK.x0 && x <= DOCK.x1 && y >= DOCK.y0 && y <= DOCK.y1;
-  const isWater = (x, y) => x > 0 && x < W && y > 20 && y < shoreY(x) - 8 &&
+  const homeWater = (x, y) => x > 0 && x < W && y > 20 && y < shoreY(x) - 8 &&
     !(x > DOCK.x0 - 34 && x < DOCK.x1 + 34 && y > DOCK.y0 - 14);
 
   // Things that cannot be walked through: the whole shape of each painted object.
@@ -62,10 +62,75 @@
     [[760, 420], [786, 420], [786, 442], [760, 442]], // lamp post
     [[1092, 300], [1248, 290], [1248, 378], [1098, 374]], // big rock
   ];
+
+  // ---- Reed Shallows: a zigzag boardwalk, stepping stones and a tiny islet
+  function lineY(pts, x) {
+    for (let i = 1; i < pts.length; i++) {
+      if (x <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return lerp(y0, y1, (x - x0) / (x1 - x0)); }
+    }
+    return pts[pts.length - 1][1];
+  }
+  function nearLine(x, y, pts, r) {
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+      if (Math.hypot(x - ax - dx * t, y - ay - dy * t) < r) return true;
+    }
+    return false;
+  }
+  const R_SHORE = [[0, 540], [370, 540], [400, 525], [478, 550], [565, 592], [900, 590], [1000, 585], [1100, 562], [1160, 545], [1248, 540]];
+  const R_BOARDS = [
+    [[430, 296], [622, 192], [722, 236], [560, 314]], // upper stretch
+    [[618, 190], [737, 134], [878, 188], [758, 246]], // the platform at the end
+    [[426, 300], [560, 312], [800, 402], [815, 426], [650, 428], [430, 322]], // middle stretch
+    [[650, 428], [815, 426], [812, 438], [580, 612], [470, 560], [478, 546]], // lower stretch, down to the grass
+  ];
+  const R_STONES = [[1108, 578], [1100, 530], [1072, 500], [1095, 467], [1058, 447], [1025, 425], [995, 402]];
+  const reedsDeck = (x, y) => R_BOARDS.some(b => inPoly(x, y, b)) || nearLine(x, y, R_STONES, 20) ||
+    Math.hypot((x - 992) / 62, (y - 394) / 20) < 1;
+  const reedsLand = (x, y) => y > lineY(R_SHORE, x) + 8 || reedsDeck(x, y);
+  // open pools a line can be cast into
+  const R_POOLS = [
+    [[770, 262], [890, 200], [1000, 300], [1248, 310], [1248, 520], [1150, 520], [1100, 560], [900, 560], [880, 470], [830, 440]],
+    [[560, 20], [1248, 20], [1248, 70], [900, 80], [880, 150], [740, 120], [640, 160], [600, 90]],
+    [[0, 200], [330, 190], [420, 230], [420, 290], [330, 330], [290, 300], [0, 290]],
+  ];
+  const reedsWater = (x, y) => R_POOLS.some(b => inPoly(x, y, b)) && !reedsLand(x, y) &&
+    !reedsLand(x - 16, y) && !reedsLand(x + 16, y) && !reedsLand(x, y - 12) && !reedsLand(x, y + 12);
+
+  // ------------------------------------------------------------------- places
+  // exits: walking off that edge between y0 and y1 leads to another place, or is closed for now
+  const PLACES = {
+    home: {
+      id: 'home', name: 'Home Dock', img: 'map',
+      land: (x, y) => y > shoreY(x) + 8 || onDock(x, y), deck: onDock, water: homeWater, blocks: BLOCKS,
+      lights: [[741, 296, 150, 1], [213, 498, 70, 0.7], [323, 404, 60, 0.6], [712, 598, 80, 0.8]], // x, y, radius, strength
+      laps: [[559, 205], [689, 205], [546, 290], [700, 290]], clumps: [],
+      exits: [{ side: 'left', y0: 630, y1: 775, to: 'reeds', x: W - 46, y: 632 },
+        { side: 'right', y0: 400, y1: 545, closed: 'The path to Lily Cove is still being cleared. Another day.' }],
+    },
+    reeds: {
+      id: 'reeds', name: 'Reed Shallows', img: 'reedsMap',
+      land: reedsLand, deck: reedsDeck, water: reedsWater,
+      blocks: [
+        [[95, 470], [180, 395], [320, 365], [372, 455], [358, 565], [215, 615], [120, 590]], // bird hide
+        [[722, 585], [880, 600], [880, 682], [848, 685], [722, 655]], // Juno's shelf of jars
+        [[893, 632], [985, 632], [985, 672], [893, 672]], // rock
+      ],
+      lights: [[800, 608, 80, 0.55]], // the jars glow a little
+      laps: [[757, 262], [862, 212], [800, 468], [498, 520]],
+      clumps: [[430, 578, 0, 0.8], [640, 612, 0, 0.72], [956, 600, 0, 0.8], [1204, 562, 0, 0.74], [52, 590, 1, 0.8]], // x, y, picture, size
+      dragonflies: [[900, 330], [300, 250], [700, 90], [1120, 420], [520, 400]],
+      exits: [{ side: 'right', y0: 550, y1: 725, to: 'home', x: 46, y: 696 },
+        { side: 'left', y0: 600, y1: 745, closed: 'The path to Willow Creek is overgrown. Another day.' }],
+    },
+  };
+  let place = PLACES[params.get('place')] || PLACES.home;
+  const isWater = (x, y) => place.water(x, y);
   function freeAt(x, y) {
-    if (x < 14 || x > W - 14 || y > H - 6) return false;
-    if (!(y > shoreY(x) + 8 || onDock(x, y))) return false;
-    for (const b of BLOCKS) if (inPoly(x, y, b)) return false;
+    if (x < 8 || x > W - 8 || y > H - 6) return false;
+    if (!place.land(x, y)) return false;
+    for (const b of place.blocks) if (inPoly(x, y, b)) return false;
     return true;
   }
   const canStand = (x, y) => freeAt(x, y) && freeAt(x - 11, y) && freeAt(x + 11, y) && freeAt(x, y - 5);
@@ -73,17 +138,19 @@
   // ---------------------------------------------------------------------- fish
   // sheet, frame, name, where on this dock it bites (weights per time of day), length in cm, fight, text
   const FISH = [
-    { id: 'minnow', sheet: 'fish1', f: 0, name: 'Dawn Minnow', when: { dawn: 6, day: 2 }, len: [5, 9], pull: 0.5, time: 3.5, text: 'Always first up. Tells everyone.' },
-    { id: 'perch', sheet: 'fish1', f: 1, name: 'Reed Perch', when: { day: 4, dusk: 2 }, len: [16, 30], pull: 0.9, time: 5.5, text: 'Stripes for hiding, not for showing off.' },
-    { id: 'carp', sheet: 'fish1', f: 2, name: 'Pudding Carp', when: { day: 1.5, dusk: 2 }, len: [38, 70], pull: 1.3, time: 8, text: 'Has never once hurried.' },
-    { id: 'trout', sheet: 'fish1', f: 3, name: 'Willow Trout', when: { dawn: 2, day: 3 }, len: [22, 42], pull: 1.1, time: 6, text: 'Lives where the water talks.' },
-    { id: 'bream', sheet: 'fish1', f: 4, name: 'Button Bream', when: { dusk: 6, day: 1.5, night: 1 }, len: [14, 26], pull: 0.7, time: 5, text: 'Round as a coat button and about as bothered.' },
-    { id: 'loach', sheet: 'fish1', f: 5, name: 'Teacup Loach', when: { dawn: 3, night: 3 }, len: [6, 11], pull: 0.6, time: 4, text: 'Fits in one. Do not try.' },
+    { id: 'minnow', sheet: 'fish1', f: 0, name: 'Dawn Minnow', when: { home: { dawn: 6, day: 2 }, reeds: { dawn: 2 } }, len: [5, 9], pull: 0.5, time: 3.5, text: 'Always first up. Tells everyone.' },
+    { id: 'perch', sheet: 'fish1', f: 1, name: 'Reed Perch', when: { reeds: { dawn: 2, day: 5, dusk: 3 }, home: { day: 2, dusk: 1 } }, len: [16, 30], pull: 0.9, time: 5.5, text: 'Stripes for hiding, not for showing off.' },
+    { id: 'carp', sheet: 'fish1', f: 2, name: 'Pudding Carp', when: { home: { day: 1.5, dusk: 2 } }, len: [38, 70], pull: 1.3, time: 8, text: 'Has never once hurried.' },
+    { id: 'trout', sheet: 'fish1', f: 3, name: 'Willow Trout', when: { home: { dawn: 2, day: 3 } }, len: [22, 42], pull: 1.1, time: 6, text: 'Lives where the water talks.' },
+    { id: 'bream', sheet: 'fish1', f: 4, name: 'Button Bream', when: { home: { dusk: 6, day: 1.5, night: 1 } }, len: [14, 26], pull: 0.7, time: 5, text: 'Round as a coat button and about as bothered.' },
+    { id: 'loach', sheet: 'fish1', f: 5, name: 'Teacup Loach', when: { reeds: { dawn: 4, dusk: 1, night: 4 }, home: { night: 2 } }, len: [6, 11], pull: 0.6, time: 4, text: 'Fits in one. Do not try.' },
+    { id: 'tench', sheet: 'fish3', f: 0, name: 'Bulrush Tench', when: { reeds: { day: 3, dusk: 4, night: 2 } }, len: [25, 45], pull: 1.2, time: 7, text: 'Moves like it is thinking about something else.' },
+    { id: 'darter', sheet: 'fish3', f: 1, name: 'Dragonfly Darter', when: { reeds: { dawn: 3, day: 4 } }, len: [4, 7], pull: 0.5, time: 3.5, text: 'Gone before you finish saying its name.' },
     { id: 'sunfish', sheet: 'fish2', f: 0, name: 'Lily Sunfish', when: {}, len: [12, 22], pull: 0.7, time: 5, text: 'Naps under the pads until lunch.', place: 'Lily Cove' },
-    { id: 'catfish', sheet: 'fish2', f: 1, name: 'Humming Catfish', when: { night: 2.5 }, len: [45, 95], pull: 1.4, time: 9, text: 'You feel it in the rod before you hear it.' },
-    { id: 'dace', sheet: 'fish2', f: 2, name: 'Silver Dace', when: { dawn: 4 }, len: [10, 18], pull: 0.8, time: 4.5, text: 'A handful of spilled coins.' },
+    { id: 'catfish', sheet: 'fish2', f: 1, name: 'Humming Catfish', when: { home: { night: 2.5 } }, len: [45, 95], pull: 1.4, time: 9, text: 'You feel it in the rod before you hear it.' },
+    { id: 'dace', sheet: 'fish2', f: 2, name: 'Silver Dace', when: { home: { dawn: 4 } }, len: [10, 18], pull: 0.8, time: 4.5, text: 'A handful of spilled coins.' },
     { id: 'pike', sheet: 'fish2', f: 3, name: 'Mist Pike', when: {}, len: [50, 100], pull: 1.5, time: 9, text: 'Arrives with the fog and leaves with it.', place: 'the Deep' },
-    { id: 'tetra', sheet: 'fish2', f: 4, name: 'Firefly Tetra', when: { night: 5 }, len: [3, 6], pull: 0.4, time: 3.5, text: 'Glows a little. Embarrassed about it.' },
+    { id: 'tetra', sheet: 'fish2', f: 4, name: 'Firefly Tetra', when: { home: { night: 5 }, reeds: { night: 2 } }, len: [3, 6], pull: 0.4, time: 3.5, text: 'Glows a little. Embarrassed about it.' },
     { id: 'koi', sheet: 'fish2', f: 5, name: 'Lantern Koi', when: {}, len: [60, 90], pull: 1.2, time: 10, text: 'Older than the dock. Lets you win.', place: 'Moon Pond' },
   ];
 
@@ -156,7 +223,7 @@
           thanks: ['...Hello, old friend. Or his grandson.', 'Take my boat lantern. The night fish do not mind its light. They come sooner for it, if anything.'] },
       ],
       chat: ['Fine evening. Or it will be.', 'The boat? She will be mended when she is mended.', 'Mm.'] },
-    { id: 'juno', name: 'Juno', f: 2, x: 318, y: 676, size: 0.86, when: ['day', 'night'],
+    { id: 'juno', name: 'Juno', f: 2, x: 318, y: 676, size: 0.86, when: ['day', 'night'], spots: { day: ['reeds', 688, 672] },
       hello: ['Hi! I am Juno. I collect things in jars. This one has a beetle. This one has fog. This one has a bit of Tuesday.',
         'Is that your cat? Does it know it is round?'],
       wishes: [
@@ -186,7 +253,16 @@
       chat: ['The light is nearly right. It is always nearly right.', 'Do you ever just watch the water? Of course you do. You fish.',
         'I think I will keep today\'s. ...No. No, I will not.'] },
   ];
-  for (const n of NPCS) n.alpha = 0;
+  for (const n of NPCS) { n.alpha = 0; n.hx = n.x; n.hy = n.y; n.where = null; }
+  // [place, x, y] for this time of day, or null when they are at home in bed
+  const spotOf = (n, p) => n.when.includes(p) ? (n.spots && n.spots[p]) || ['home', n.hx, n.hy] : null;
+  // put everyone where they belong at once (on arriving somewhere)
+  function settle() {
+    for (const n of NPCS) {
+      const spot = spotOf(n, period());
+      if (spot && spot[0] === place.id) { n.x = spot[1]; n.y = spot[2]; n.where = place.id; n.alpha = 1; } else { n.alpha = 0; n.where = null; }
+    }
+  }
   const NPC_SCALE = 0.37;
 
   // ---------------------------------------------------------------- the clock
@@ -228,8 +304,9 @@
   const hearts = [];
   // Old Tall, the heron, stands in the shallows right of the dock when nobody is near
   const heron = { x: 940, y: 356, hx: 940, hy: 356, a: 0, mode: 'away', t: 0, next: 8 };
-  const heronHere = () => heron.mode === 'stand' || heron.mode === 'stalk' || heron.mode === 'strike';
-  const strolling = () => state === 'walk' || state === 'title' || state === 'talk' || state === 'gift';
+  const heronHere = () => place.id === 'home' && (heron.mode === 'stand' || heron.mode === 'stalk' || heron.mode === 'strike');
+  const strolling = () => state === 'walk' || state === 'title' || state === 'talk' || state === 'gift' || state === 'travel';
+  let travel = null;
 
   // ------------------------------------------------------------------ talking
   const npcDist = n => Math.hypot(n.x - wren.x, (n.y - wren.y) * 1.5);
@@ -408,8 +485,9 @@
   }
   function pickFish() {
     const p = period();
-    const pool = FISH.filter(f => f.when[p]);
-    const weight = f => f.when[p] * (has('worms') && f.pull >= 1.1 ? 2 : 1);
+    const here = f => (f.when[place.id] || {})[p] || 0;
+    const pool = FISH.filter(here);
+    const weight = f => here(f) * (has('worms') && f.pull >= 1.1 ? 2 : 1);
     let total = pool.reduce((s, f) => s + weight(f), 0), r = Math.random() * total;
     for (const f of pool) { r -= weight(f); if (r <= 0) return f; }
     return pool[0];
@@ -422,7 +500,7 @@
     state = 'wait'; stateT = 0; waitLeft = seconds * k;
     if (!fishNow) fishNow = pickFish();
     const ang = rand(0, Math.PI * 2);
-    shadow.x = fl.x + Math.cos(ang) * 150; shadow.y = Math.min(fl.y + Math.sin(ang) * 60, shoreY(fl.x) - 30);
+    shadow.x = fl.x + Math.cos(ang) * 150; shadow.y = fl.y + Math.sin(ang) * 40;
     shadow.on = true; shadow.a = 0;
   }
   function startReel() {
@@ -451,16 +529,18 @@
   }
 
   // --------------------------------------------------------------- small life
-  const glints = [];
-  for (let i = 0; i < 70; i++) {
-    let x, y, n = 0;
-    do { x = rand(10, W - 10); y = rand(24, 400); n++; } while (!isWater(x, y) && n < 40);
-    glints.push({ x, y, w: rand(14, 46), ph: rand(0, 6.28), sp: rand(0.3, 0.9) });
+  for (const pl of Object.values(PLACES)) {
+    pl.glints = [];
+    for (let i = 0; i < 80; i++) {
+      let x, y, n = 0;
+      do { x = rand(10, W - 10); y = rand(24, 560); n++; } while (!pl.water(x, y) && n < 40);
+      if (n < 40) pl.glints.push({ x, y, w: rand(14, 46), ph: rand(0, 6.28), sp: rand(0.3, 0.9) });
+    }
+    for (const c of pl.clumps) c.push(0); // how far each clump is bent just now
   }
   const smoke = [];
   const flies = [];
   for (let i = 0; i < 16; i++) flies.push({ x: rand(40, W - 40), y: rand(330, H - 60), ph: rand(0, 6.28), sp: rand(0.3, 0.8) });
-  const LIGHTS = [[741, 296, 150, 1], [213, 498, 70, 0.7], [323, 404, 60, 0.6], [712, 598, 80, 0.8]]; // x, y, radius, strength
 
   // -------------------------------------------------------------------- update
   let time = 0;
@@ -472,6 +552,17 @@
     Sound.setMood(period());
     Sound.setCalm(state === 'wait' || state === 'nibble' ? 1 : state === 'reel' ? 0.6 : 0);
 
+    if (state === 'travel') {
+      travel.t += dt;
+      if (!travel.done && travel.t >= 0.5) {
+        const e = travel.exit;
+        place = PLACES[e.to]; wren.x = e.x; wren.y = e.y; cat.x = e.x + (e.x < W / 2 ? -26 : 26); cat.y = e.y + 12;
+        settle(); smoke.length = 0; ripples.length = 0;
+        heron.mode = 'away'; heron.a = 0; heron.t = 0; heron.next = 6;
+        travel.done = true; say(place.name, 3);
+      }
+      if (travel.t >= 1) { state = 'walk'; stateT = 0; travel = null; }
+    }
     if (state === 'walk' && !showJournal) moveWren(dt);
     else wren.moving = false;
     if (aim) aimPower = Math.min(1, aimPower + dt / 1.1);
@@ -530,7 +621,7 @@
 
     for (const r of ripples) r.t += dt;
     while (ripples.length && ripples[0].t > 2.2) ripples.shift();
-    if (Math.random() < dt * 2.2) smoke.push({ x: 207 + rand(-4, 4), y: 280, t: 0, life: rand(4, 6), s: rand(5, 9) });
+    if (place.id === 'home' && Math.random() < dt * 2.2) smoke.push({ x: 207 + rand(-4, 4), y: 280, t: 0, life: rand(4, 6), s: rand(5, 9) });
     for (const s of smoke) { s.t += dt; s.y -= 11 * dt; s.x += (7 + Math.sin(time + s.s) * 4) * dt; }
     while (smoke.length && smoke[0].t > smoke[0].life) smoke.shift();
   }
@@ -540,7 +631,9 @@
   function updateNeighbours(dt) {
     const p = period();
     for (const n of NPCS) {
-      const here = n.when.includes(p) || (talk && talk.npc === n);
+      const spot = spotOf(n, p), right = spot && spot[0] === place.id;
+      if (right && n.alpha <= 0) { n.x = spot[1]; n.y = spot[2]; n.where = place.id; }
+      const here = (right && n.where === place.id && n.x === spot[1] && n.y === spot[2]) || (talk && talk.npc === n);
       n.alpha = clamp(n.alpha + (here ? dt : -dt) * 0.6, 0, 1);
     }
     if (wren.goTalk && state === 'walk') {
@@ -548,7 +641,7 @@
       else if (npcDist(wren.goTalk) < 78) startTalk(wren.goTalk);
     }
     // the heron
-    const d = dist(wren.x, wren.y, heron.hx, heron.hy), wanted = p !== 'night';
+    const d = dist(wren.x, wren.y, heron.hx, heron.hy), wanted = p !== 'night' && place.id === 'home';
     heron.t += dt;
     if (heron.mode === 'away') {
       heron.a = Math.max(0, heron.a - dt);
@@ -586,6 +679,12 @@
     else if (sy && canGo(wren.x, wren.y + sy)) { wren.y += sy; moved = true; }
     if (!moved) { wren.target = null; return; }
     wren.moving = true; wren.walkT += dt;
+    for (const e of place.exits) {
+      const atEdge = e.side === 'left' ? wren.x < 24 : wren.x > W - 24;
+      if (!atEdge || wren.y < e.y0 || wren.y > e.y1) continue;
+      if (e.to) { travel = { exit: e, t: 0, done: false }; state = 'travel'; wren.target = null; wren.goTalk = null; }
+      else { say(e.closed, 3); wren.x = e.side === 'left' ? 26 : W - 26; wren.target = null; }
+    }
     if (Math.abs(dx) >= Math.abs(dy) * 0.8) { wren.face = 'side'; wren.flip = dx < 0; }
     else wren.face = dy < 0 ? 'up' : 'down';
   }
@@ -625,7 +724,7 @@
 
   function wrenFishFrame() {
     if (state === 'cast') return stateT < 0.15 ? 0 : stateT < 0.45 ? 1 : stateT < 0.75 ? 2 : 3;
-    const sitting = onDock(wren.x, wren.y);
+    const sitting = place.deck(wren.x, wren.y);
     if (state === 'wait') return sitting ? 8 + (Math.floor(time * 0.5) % 2) : 4 + (Math.floor(time * 0.4) % 2);
     if (state === 'nibble') return sitting ? 9 : 5;
     if (state === 'reel') return tension > 0.6 ? 7 : 6;
@@ -674,7 +773,7 @@
   function drawWater() {
     ctx.save();
     ctx.lineCap = 'round';
-    for (const g of glints) {
+    for (const g of place.glints) {
       const a = 0.5 + 0.5 * Math.sin(time * g.sp + g.ph);
       const x = g.x + Math.sin(time * 0.2 + g.ph) * 10;
       ctx.strokeStyle = `rgba(255,255,250,${0.05 + a * 0.16})`;
@@ -682,7 +781,7 @@
       ctx.beginPath(); ctx.moveTo(x - g.w / 2 * a, g.y); ctx.quadraticCurveTo(x, g.y - 1.5, x + g.w / 2 * a, g.y); ctx.stroke();
     }
     // water laps at the dock posts
-    for (const [px, py] of [[559, 205], [689, 205], [546, 290], [700, 290]]) {
+    for (const [px, py] of place.laps) {
       const t = (time * 0.5 + px * 0.01) % 1;
       ctx.strokeStyle = `rgba(255,255,250,${0.22 * (1 - t)})`;
       ctx.beginPath(); ctx.ellipse(px, py + 14, 10 + t * 16, 3 + t * 5, 0, 0, 6.3); ctx.stroke();
@@ -716,7 +815,7 @@
   }
 
   function drawWorld() {
-    ctx.drawImage(img.map, 0, 0, W, H);
+    ctx.drawImage(img[place.img], 0, 0, W, H);
     drawWater();
     for (const s of smoke) {
       const t = s.t / s.life;
@@ -725,7 +824,20 @@
     }
     // whoever stands further down the picture is drawn later
     const things = [{ y: wren.y, draw: drawWren }, { y: cat.y, draw: drawCat },
-      { y: 440, draw: () => ctx.drawImage(img.lamp, ATLAS.lamp.x, ATLAS.lamp.y) }];
+      ];
+    if (place.id === 'home') things.push({ y: 440, draw: () => ctx.drawImage(img.lamp, ATLAS.lamp.x, ATLAS.lamp.y) });
+    // reeds that sway, and lean away from whoever brushes past
+    for (const c of place.clumps) {
+      things.push({ y: c[1], draw: () => {
+        const a = ATLAS.reedProps, dx = wren.x - c[0], near = Math.abs(dx) < 50 && Math.abs(wren.y - c[1]) < 34;
+        const want = near ? (dx > 0 ? -1 : 1) * 0.16 * (1 - Math.abs(dx) / 50) : 0;
+        c[4] += (want - c[4]) * 0.12;
+        ctx.save(); ctx.translate(c[0], c[1]);
+        ctx.rotate(Math.sin(time * 1.1 + c[0]) * 0.03 + c[4]); ctx.scale(c[3], c[3]);
+        ctx.drawImage(img.reedProps, c[2] * a.cw, 0, a.cw, a.ch, -a.ax, -a.ay + 6, a.cw, a.ch);
+        ctx.restore();
+      } });
+    }
     for (const n of NPCS) {
       if (n.alpha <= 0.01) continue;
       things.push({ y: n.y, draw: () => {
@@ -735,7 +847,7 @@
         ctx.globalAlpha = 1;
       } });
     }
-    if (heron.a > 0.01) {
+    if (heron.a > 0.01 && place.id === 'home') {
       ctx.globalAlpha = heron.a;
       const hf = { stand: 0, stalk: 1, strike: 2, fly: 3, away: 3 }[heron.mode];
       if (heronHere()) {
@@ -749,6 +861,17 @@
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.draw();
     drawLineAndFloat();
+    if (place.dragonflies && period() !== 'night') {
+      place.dragonflies.forEach(([ax, ay], i) => {
+        const t = time * (0.5 + i * 0.07) + i * 9;
+        const x = ax + Math.sin(t) * 70 + Math.sin(t * 3.3) * 10, y = ay + Math.cos(t * 0.8) * 30 + Math.sin(t * 2.7) * 6;
+        const dir = Math.cos(t) > 0 ? 1 : -1;
+        ctx.strokeStyle = 'rgba(60,130,135,0.9)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x - 5 * dir, y); ctx.lineTo(x + 4 * dir, y); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.3 * Math.sin(time * 40 + i)})`; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x - 5, y - 3); ctx.lineTo(x + 5, y - 3); ctx.moveTo(x - 4, y + 2); ctx.lineTo(x + 4, y + 2); ctx.stroke();
+      });
+    }
 
     // the colour of the hour
     const [r, g, b] = tintNow();
@@ -760,7 +883,8 @@
     if (dark > 0.04) {
       ctx.globalCompositeOperation = 'screen';
       const k = clamp(dark * 2.4, 0, 1);
-      for (const [x, y, rad, strength] of LIGHTS) {
+      const lights = has('lantern') ? place.lights.concat([[wren.x, wren.y - 46, 130, 0.75]]) : place.lights; // she carries Bram's lantern
+      for (const [x, y, rad, strength] of lights) {
         const flick = 1 + Math.sin(time * 5 + x) * 0.03;
         const gr = ctx.createRadialGradient(x, y, 2, x, y, rad * flick);
         gr.addColorStop(0, `rgba(255,214,140,${0.8 * k * strength})`);
@@ -815,6 +939,7 @@
 
   function drawUI() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (travel) { ctx.fillStyle = `rgba(39,54,74,${clamp(1 - Math.abs(travel.t - 0.5) * 2, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
     if (state === 'title') {
       ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = PAPER; ctx.font = `italic 92px ${FONT}`;
@@ -910,7 +1035,9 @@
     // one line of help
     let help = '';
     const beside = state === 'walk' ? nearNpc() : null;
+    const way = state === 'walk' && place.exits.find(e => e.to && wren.y > e.y0 && wren.y < e.y1 && (e.side === 'left' ? wren.x < 150 : wren.x > W - 150));
     if (beside && !showJournal) help = `Space: talk to ${beside.name}`;
+    else if (way && !showJournal) help = way.side === 'left' ? `←  ${PLACES[way.to].name}` : `${PLACES[way.to].name}  →`;
     else if (state === 'walk' && !showJournal) help = nearWater() ? 'Hold Space and let go to cast, or click the water' : '';
     else if (state === 'wait') help = 'Waiting.  Watch the float.';
     else if (state === 'nibble') help = 'A nibble!  Press Space or click';
@@ -1049,34 +1176,36 @@
   function drawJournal() {
     const got = FISH.filter(f => journal[f.id]).length;
     const [x, y, w] = journalFrame('Fish', `${got} of ${FISH.length} found   ·   Tab to turn the page   ·   J to close`);
-    const cols = 4, cw = (w - 60) / cols, chh = 172;
+    const cols = 5, cw = (w - 60) / cols, chh = 172;
     FISH.forEach((f, i) => {
       const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 126 + Math.floor(i / cols) * chh;
       const j = journal[f.id];
       ctx.fillStyle = j ? 'rgba(127,184,176,0.22)' : 'rgba(74,59,48,0.06)';
-      roundRect(cx - cw / 2 + 8, cy, cw - 16, chh - 12, 14); ctx.fill();
-      fishPicture(f, cx, cy + 58, cw - 60, 92, !!j);
+      roundRect(cx - cw / 2 + 6, cy, cw - 12, chh - 12, 14); ctx.fill();
+      fishPicture(f, cx, cy + 58, cw - 44, 88, !!j);
       ctx.textAlign = 'center';
       if (j) {
-        ctx.fillStyle = INK; ctx.font = `19px ${FONT}`; ctx.fillText(f.name, cx, cy + 122);
-        ctx.fillStyle = 'rgba(74,59,48,0.65)'; ctx.font = `15px ${FONT}`;
-        const inB = store.basket[f.id] ? `   ·   ${store.basket[f.id]} in basket` : '';
-        ctx.fillText(`caught ${j.count}   ·   best ${j.best} cm${inB}`, cx, cy + 144);
+        ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.fillText(f.name, cx, cy + 122);
+        ctx.fillStyle = 'rgba(74,59,48,0.65)'; ctx.font = `13px ${FONT}`;
+        ctx.fillText(`caught ${j.count}   ·   best ${j.best} cm`, cx, cy + 143);
+        if (store.basket[f.id]) { // how many are in the basket
+          ctx.fillStyle = MUSTARD; ctx.beginPath(); ctx.arc(cx + cw / 2 - 24, cy + 18, 12, 0, 6.3); ctx.fill();
+          ctx.fillStyle = INK; ctx.font = `14px ${FONT}`; ctx.fillText(store.basket[f.id], cx + cw / 2 - 24, cy + 19);
+        }
       } else {
         ctx.fillStyle = 'rgba(74,59,48,0.5)'; ctx.font = `italic 17px ${FONT}`;
-        const times = Object.keys(f.when).map(p => PERIOD_NAME[p].toLowerCase());
-        ctx.fillText('? ? ?', cx, cy + 122);
-        ctx.font = `italic 15px ${FONT}`;
-        ctx.fillText(f.place ? `lives at ${f.place}` : `bites at ${times.join(' and ')}`, cx, cy + 144);
+        const pid = Object.keys(f.when)[0];
+        const times = pid ? Object.keys(f.when[pid]).map(p => PERIOD_NAME[p].toLowerCase()).join(', ') : '';
+        ctx.fillText(f.place ? '? ? ?' : PLACES[pid].name, cx, cy + 122);
+        ctx.font = `italic 13px ${FONT}`;
+        ctx.fillText(f.place ? `lives at ${f.place}` : times, cx, cy + 143);
       }
     });
   }
 
   function drawDebug() {
     ctx.strokeStyle = 'red'; ctx.lineWidth = 2;
-    for (const b of BLOCKS) { ctx.beginPath(); b.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); }
-    ctx.strokeStyle = 'blue'; ctx.beginPath(); SHORE.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-    ctx.strokeStyle = 'yellow'; ctx.strokeRect(DOCK.x0, DOCK.y0, DOCK.x1 - DOCK.x0, DOCK.y1 - DOCK.y0);
+    for (const b of place.blocks) { ctx.beginPath(); b.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke(); }
     ctx.fillStyle = 'rgba(0,255,255,0.35)';
     for (let x = 8; x < W; x += 16) for (let y = 8; y < H; y += 16) if (isWater(x, y)) ctx.fillRect(x - 2, y - 2, 4, 4);
     ctx.fillStyle = 'rgba(255,255,0,0.5)';
@@ -1096,7 +1225,9 @@
   // Scenes for checking the game by eye: index.html?demo=wait&t=0.85
   function demo(kind) {
     state = 'walk';
-    for (const n of NPCS) n.alpha = 1;
+    settle();
+    if (kind === 'reeds') { wren.x = +params.get('wx') || 600; wren.y = +params.get('wy') || 660; cat.x = wren.x - 50; cat.y = wren.y + 10; return; }
+    if (kind === 'reedwait') { wren.x = 790; wren.y = 205; cat.x = 740; cat.y = 215; fl.x = fl.tx = 980; fl.y = fl.ty = 262; fl.out = true; fishNow = FISH[6]; startWait(999); return; }
     if (kind === 'talk') { wren.x = 596; wren.y = 716; heron.mode = 'stand'; heron.a = 1; store.met = {}; startTalk(NPCS[0]); stateT = 9; return; }
     if (kind === 'gift') { gift = ITEMS.jar; state = 'gift'; stateT = 2; return; }
     if (kind === 'keepsakes') { store.items = ['bread', 'oar', 'jar', 'painting']; showJournal = true; journalPage = 1; return; }

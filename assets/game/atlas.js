@@ -368,6 +368,54 @@ window.ATLAS = {
    ]
   ]
  },
+ "fish3": {
+  "src": "assets/game/fish3.png",
+  "cols": 2,
+  "rows": 1,
+  "cw": 216,
+  "ch": 128,
+  "ax": 108,
+  "ay": 64,
+  "ref": 120.4,
+  "sizes": [
+   [
+    209,
+    120
+   ],
+   [
+    202,
+    77
+   ]
+  ]
+ },
+ "reedProps": {
+  "src": "assets/game/reedProps.png",
+  "cols": 4,
+  "rows": 1,
+  "cw": 206,
+  "ch": 176,
+  "ax": 96,
+  "ay": 172,
+  "ref": 168.5,
+  "sizes": [
+   [
+    118,
+    168
+   ],
+   [
+    166,
+    115
+   ],
+   [
+    183,
+    166
+   ],
+   [
+    112,
+    79
+   ]
+  ]
+ },
  "lamp": {
   "src": "assets/game/lamp.png",
   "x": 716,
@@ -377,6 +425,11 @@ window.ATLAS = {
  },
  "map": {
   "src": "assets/game/home-dock.jpg",
+  "w": 1248,
+  "h": 832
+ },
+ "reedsMap": {
+  "src": "assets/game/reed-shallows.jpg",
   "w": 1248,
   "h": 832
  }

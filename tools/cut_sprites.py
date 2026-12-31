@@ -27,6 +27,14 @@ SHEETS = {
     "neighbours": ("neighbours.png", 4, 1, 0.5, False, "feet"),
     "heron": ("heron.png", 4, 1, 0.4, False, "feet"),
     "items": ("items.png", 4, 4, 0.4, True, "centre", 130),
+    "fish3": ("fish-3.png", 2, 1, 0.35, False, "centre"),
+    "reedProps": ("props-reeds.png", 4, 1, 0.5, False, "feet"),
+}
+
+# name in the game: picture of the whole place
+MAPS = {
+    "map": ("home-dock-day.jpeg", "home-dock.jpg"),
+    "reedsMap": ("reed-shallows-day.jpeg", "reed-shallows.jpg"),
 }
 
 
@@ -127,9 +135,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     atlas = {name: cut(name, *spec) for name, spec in SHEETS.items()}
     atlas["lamp"] = lamp_overlay()
-    bg = Image.open(os.path.join(RAW, "home-dock-day.jpeg")).convert("RGB")
-    bg.save(os.path.join(OUT, "home-dock.jpg"), quality=92)
-    atlas["map"] = {"src": f"{OUT}/home-dock.jpg", "w": bg.width, "h": bg.height}
+    for name, (raw, out) in MAPS.items():
+        bg = Image.open(os.path.join(RAW, raw)).convert("RGB")
+        bg.save(os.path.join(OUT, out), quality=92)
+        atlas[name] = {"src": f"{OUT}/{out}", "w": bg.width, "h": bg.height}
     with open(os.path.join(OUT, "atlas.js"), "w", encoding="utf-8") as fh:
         fh.write("// Written by tools/cut_sprites.py. Do not edit by hand.\n")
         fh.write("window.ATLAS = " + json.dumps(atlas, indent=1) + ";\n")
