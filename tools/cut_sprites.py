@@ -24,14 +24,17 @@ SHEETS = {
     "pebble": ("pebble.png", 4, 2, 0.5, False, "feet"),
     "fish1": ("fish-1.png", 3, 2, 0.6, False, "centre"),
     "fish2": ("fish-2.png", 3, 2, 0.6, False, "centre"),
+    "neighbours": ("neighbours.png", 4, 1, 0.5, False, "feet"),
+    "heron": ("heron.png", 4, 1, 0.4, False, "feet"),
+    "items": ("items.png", 4, 4, 0.4, True, "centre", 130),
 }
 
 
-def cut(name, file, cols, rows, scale, largest_only, anchor):
+def cut(name, file, cols, rows, scale, largest_only, anchor, min_alpha=40):
     im = Image.open(os.path.join(RAW, file)).convert("RGBA")
     arr = np.array(im)
     alpha = arr[..., 3]
-    solid = alpha > 40
+    solid = alpha > min_alpha
     labels, n = ndimage.label(solid)
     h, w = alpha.shape
     cw, ch = w / cols, h / rows

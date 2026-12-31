@@ -90,7 +90,104 @@
   // --------------------------------------------------------------------- save
   let journal = {};
   try { journal = JSON.parse(localStorage.getItem('cozyfishing.journal') || '{}'); } catch (e) { journal = {}; }
-  const save = () => { try { localStorage.setItem('cozyfishing.journal', JSON.stringify(journal)); } catch (e) { /* private mode */ } };
+  // the story so far: fish in the basket, who has been met, which wish each neighbour is on, gifts received
+  const store = { basket: {}, met: {}, wish: {}, asked: {}, items: [] };
+  try { Object.assign(store, JSON.parse(localStorage.getItem('cozyfishing.story') || '{}')); } catch (e) { /* start fresh */ }
+  const save = () => {
+    if (params.get('demo')) return; // demo scenes never touch the real save
+    try {
+      localStorage.setItem('cozyfishing.journal', JSON.stringify(journal));
+      localStorage.setItem('cozyfishing.story', JSON.stringify(store));
+    } catch (e) { /* private mode */ }
+  };
+  const has = item => store.items.includes(item);
+  const basketCount = () => Object.values(store.basket).reduce((a, b) => a + b, 0);
+
+  // ------------------------------------------------------------------- gifts
+  // f = picture in the items sheet
+  const ITEMS = {
+    bread: { f: 4, name: 'Bread bait', from: 'Odalys', text: 'Fish come a little sooner.' },
+    worms: { f: 3, name: 'Tin of worms', from: 'Odalys', text: 'The bigger fish take an interest.' },
+    tea: { f: 8, name: 'Cup of tea', from: 'Odalys', text: 'Still warm. Somehow always still warm.' },
+    oar: { f: 10, name: 'An oar', from: 'Bram', text: 'For the rowboat, when she is mended.' },
+    lantern: { f: 6, name: 'Boat lantern', from: 'Bram', text: 'Night fish come sooner to its light.' },
+    jar: { f: 5, name: 'Firefly jar', from: 'Juno', text: 'Your float glows softly after dark.' },
+    map: { f: 15, name: 'Juno\'s map', from: 'Juno', text: 'A dotted line to a pond that is only there at night.' },
+    painting: { f: 13, name: 'Small painting', from: 'Tobias', text: 'The dock at dusk. The one he kept.' },
+    lily: { f: 12, name: 'White lily', from: 'Tobias', text: 'From the cove. It has not wilted yet.' },
+  };
+
+  // -------------------------------------------------------------- neighbours
+  // want: a fish id, or 'any'. Each wish is asked once, hinted at after that, and thanked with a gift.
+  const NPCS = [
+    { id: 'odalys', name: 'Odalys', f: 0, x: 646, y: 708, size: 1, when: ['dawn', 'day', 'dusk'],
+      hello: ['Oh! You must be the one who took the cabin. I am Odalys. Tea on this side, bait on that side.',
+        'Forty years and I have never once mixed them up. Well. Once.'],
+      wishes: [
+        { want: 'any', gift: 'bread',
+          ask: ['Bring me a fish, dear. Any fish. I like to know what the lake is up to today.'],
+          hint: 'Any fish will do. Keep one in your basket and bring it over.',
+          thanks: ['A {fish}! So that is the lake\'s mood today.', 'Here, take some of my bread bait. They come quicker for it. So do I.'] },
+        { want: 'dace', gift: 'worms',
+          ask: ['The soup wants something silver in it. A Silver Dace. They only show themselves at dawn, the vain things.'],
+          hint: 'A Silver Dace, for the soup. Dawn is the hour.',
+          thanks: ['Look at that. Like a handful of spilled coins.', 'Take the worm tin. The big slow ones cannot resist it.'] },
+        { want: 'catfish', gift: 'tea',
+          ask: ['One more thing and then I will stop asking. Probably.',
+            'There is a fish out there that hums. You feel it in the rod first. Only at night. I should like to hear it again.'],
+          hint: 'The Humming Catfish. Night time, and patience.',
+          thanks: ['...There. Do you hear it? Like a kettle just before it sings.',
+            'Sit down. Have a cup. You have earned the good one, with the blue flowers.'] },
+      ],
+      chat: ['The carp like it at dusk. Same as me.',
+        'If Old Tall is standing in the shallows, the fishing is good. That bird has never been wrong.',
+        'Bream at dusk, minnows at dawn, and tea whenever.',
+        'No hurry, dear. The lake is not going anywhere.'] },
+    { id: 'bram', name: 'Bram', f: 1, x: 1080, y: 456, size: 1, when: ['day', 'dusk'],
+      hello: ['Mm.', 'Bram. I rowed the ferry here, until they built the bridge. Now I mend boats nobody is in a hurry for.', 'Suits me.'],
+      wishes: [
+        { want: 'perch', gift: 'oar',
+          ask: ['Used to see Reed Perch all along this shore. Stripes like a deckchair.', 'Bring me one, would you. Just to see they are still about.'],
+          hint: 'A Reed Perch. Daytime, mostly. No rush. Never is.',
+          thanks: ['There he is. Still stripy.', 'Here. An oar. The boat it belongs to is not mended yet, but that is the boat\'s problem.'] },
+        { want: 'carp', gift: 'lantern',
+          ask: ['When I was young I lost a Pudding Carp off this very dock. Big as a pillow.', 'I should like to look one in the eye again. They come round at dusk.'],
+          hint: 'A Pudding Carp. Dusk is best. It will take its time, and so should you.',
+          thanks: ['...Hello, old friend. Or his grandson.', 'Take my boat lantern. The night fish do not mind its light. They come sooner for it, if anything.'] },
+      ],
+      chat: ['Fine evening. Or it will be.', 'The boat? She will be mended when she is mended.', 'Mm.'] },
+    { id: 'juno', name: 'Juno', f: 2, x: 318, y: 676, size: 0.86, when: ['day', 'night'],
+      hello: ['Hi! I am Juno. I collect things in jars. This one has a beetle. This one has fog. This one has a bit of Tuesday.',
+        'Is that your cat? Does it know it is round?'],
+      wishes: [
+        { want: 'minnow', gift: 'jar',
+          ask: ['Can you catch me the very first fish of the morning? The Dawn Minnow. I want to ask it what it is like being first.'],
+          hint: 'The Dawn Minnow! It is up really early. Dawn early.',
+          thanks: ['It is SO small. Hello. Hello!', 'You can have my second-best firefly jar. Tie it by your float and it glows at night.'] },
+        { want: 'tetra', gift: 'map',
+          ask: ['There is a fish that glows. Only a little, and only at night. Odalys says I made it up.', 'I did not make it up. Did I?'],
+          hint: 'The glowing one! It only comes at night. I am allowed to stay up for it.',
+          thanks: ['I KNEW IT. I knew it I knew it.', 'I drew you a map. It goes to a pond that is only there at night. I have not finished the path yet, though.'] },
+      ],
+      chat: ['Why do fish never blink?', 'I tried to put the moon in a jar. It keeps getting out.', 'Your cat let me pat it. Four times.'] },
+    { id: 'tobias', name: 'Tobias', f: 3, x: 1150, y: 422, size: 0.97, when: ['dawn', 'day', 'dusk'],
+      hello: ['Oh, hello. Do not mind me. I am Tobias. I paint the lake.',
+        'The same view, every day. Every evening I wipe it off. The light was better in my head.'],
+      wishes: [
+        { want: 'bream', gift: 'painting',
+          ask: ['I am missing a colour. A sort of pewter grey, with a little gold around the eye.', 'A Button Bream has it exactly. Might I borrow one to look at? They come at dusk.'],
+          hint: 'A Button Bream, for the grey. Dusk, I think. I am in no hurry. I have been on this sky since April.',
+          thanks: ['That is it. That is exactly it. How does a fish get to be that colour when I cannot?', 'Here. I kept one, once. The dock at dusk. I should like you to have it.'] },
+        { want: 'trout', gift: 'lily',
+          ask: ['Now it is the green that is wrong. Not grass green. Softer. Sage.', 'The Willow Trout wears it on its back.'],
+          hint: 'A Willow Trout. Mornings and daytime.',
+          thanks: ['Yes. Yes, there it is. Thank you.', 'I picked this at the cove this morning. It seemed like it should go to someone.'] },
+      ],
+      chat: ['The light is nearly right. It is always nearly right.', 'Do you ever just watch the water? Of course you do. You fish.',
+        'I think I will keep today\'s. ...No. No, I will not.'] },
+  ];
+  for (const n of NPCS) n.alpha = 0;
+  const NPC_SCALE = 0.37;
 
   // ---------------------------------------------------------------- the clock
   const DAY_SECONDS = 720; // one day is twelve minutes
@@ -127,6 +224,77 @@
   const shadow = { x: 0, y: 0, a: 0, on: false };
   const ripples = [];
   const say = (text, seconds) => { message = text; messageT = seconds || 3.5; };
+  let talk = null, gift = null, journalPage = 0;
+  const hearts = [];
+  // Old Tall, the heron, stands in the shallows right of the dock when nobody is near
+  const heron = { x: 940, y: 356, hx: 940, hy: 356, a: 0, mode: 'away', t: 0, next: 8 };
+  const heronHere = () => heron.mode === 'stand' || heron.mode === 'stalk' || heron.mode === 'strike';
+  const strolling = () => state === 'walk' || state === 'title' || state === 'talk' || state === 'gift';
+
+  // ------------------------------------------------------------------ talking
+  const npcDist = n => Math.hypot(n.x - wren.x, (n.y - wren.y) * 1.5);
+  function nearNpc() {
+    let best = null, bd = 82;
+    for (const n of NPCS) if (n.alpha > 0.8 && npcDist(n) < bd) { best = n; bd = npcDist(n); }
+    return best;
+  }
+  // a neighbour in the way only stops her walking closer, never walking away
+  function npcInWay(x, y) {
+    for (const n of NPCS) {
+      if (n.alpha < 0.5) continue;
+      const d = Math.hypot(n.x - x, (n.y - y) * 1.8);
+      if (d < 30 && d < Math.hypot(n.x - wren.x, (n.y - wren.y) * 1.8)) return true;
+    }
+    return false;
+  }
+  const canGo = (x, y) => canStand(x, y) && !npcInWay(x, y);
+  function fishFor(wish) {
+    if (wish.want === 'any') return Object.keys(store.basket).sort((a, b) => store.basket[b] - store.basket[a]).find(k => store.basket[k] > 0) || null;
+    return store.basket[wish.want] > 0 ? wish.want : null;
+  }
+  // has this neighbour something new to say?
+  function hasNews(n) {
+    const i = store.wish[n.id] || 0, w = n.wishes[i];
+    if (!store.met[n.id]) return true;
+    if (!w) return false;
+    return store.asked[n.id] !== i + 1 || !!fishFor(w);
+  }
+  function startTalk(n) {
+    wren.target = null; wren.goTalk = null; wren.moving = false; aim = null;
+    if (Math.abs(n.x - wren.x) > Math.abs(n.y - wren.y) * 0.8) { wren.face = 'side'; wren.flip = n.x < wren.x; }
+    else wren.face = n.y < wren.y ? 'up' : 'down';
+    const i = store.wish[n.id] || 0, w = n.wishes[i];
+    let lines, after = null;
+    if (!store.met[n.id]) { lines = n.hello.concat(w.ask); store.met[n.id] = true; store.asked[n.id] = i + 1; }
+    else if (!w) lines = [n.chat[Math.floor(Math.random() * n.chat.length)]];
+    else if (store.asked[n.id] !== i + 1) { lines = w.ask; store.asked[n.id] = i + 1; }
+    else {
+      const fish = fishFor(w);
+      if (!fish) lines = [w.hint];
+      else {
+        const name = FISH.find(f => f.id === fish).name;
+        lines = w.thanks.map(t => t.replace('{fish}', name));
+        after = () => {
+          store.basket[fish]--; store.items.push(w.gift); store.wish[n.id] = i + 1; save();
+          gift = ITEMS[w.gift]; state = 'gift'; stateT = 0; Sound.catch();
+        };
+      }
+    }
+    talk = { npc: n, lines, i: 0, after }; state = 'talk'; stateT = 0; save(); Sound.page();
+  }
+  function advanceTalk() {
+    const line = talk.lines[talk.i];
+    if (stateT * 48 < line.length) { stateT = 999; return; }
+    talk.i++; stateT = 0; Sound.click();
+    if (talk.i >= talk.lines.length) {
+      const after = talk.after; talk = null; state = 'walk';
+      if (after) after();
+    }
+  }
+  function petCat() {
+    cat.purr = 2.2; Sound.purr();
+    for (let i = 0; i < 3; i++) hearts.push({ x: cat.x + rand(-12, 12), y: cat.y - 40, t: -i * 0.25 });
+  }
 
   // ------------------------------------------------------------------- input
   const keys = {};
@@ -138,7 +306,9 @@
     Sound.start();
     if (state === 'title') { begin(); return; }
     const k = e.key.toLowerCase();
+    if (showJournal && (k === 'tab' || k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); journalPage = 1 - journalPage; Sound.page(); return; }
     if (k === 'j') toggleJournal();
+    else if (k === 'p' && state === 'walk') petCat();
     else if (k === 'm') Sound.toggle();
     else if (k === 'escape') showJournal = false;
     else if (k === ' ' || k === 'enter') actionDown();
@@ -162,7 +332,10 @@
     Sound.start();
     const [x, y] = toMap(e);
     if (state === 'title') { begin(); return; }
-    if (showJournal) { showJournal = false; Sound.page(); return; }
+    if (showJournal) {
+      if (y > H / 2 - 330 && y < H / 2 - 220 && Math.abs(x - W / 2) < 300) journalPage = x < W / 2 ? 0 : 1; else showJournal = false;
+      Sound.page(); return;
+    }
     for (const b of BUTTONS) {
       if (dist(x, y, b.x, b.y) < b.r + 6) {
         if (b.id === 'journal') toggleJournal(); else Sound.toggle();
@@ -172,7 +345,11 @@
     if (state === 'card') { closeCard(!(x < W / 2 && y > H / 2 + 120)); return; }
     pointerDown = true;
     if (state === 'walk') {
-      if (isWater(x, y)) {
+      const who = NPCS.find(n => n.alpha > 0.8 && Math.abs(x - n.x) < 34 && y < n.y + 8 && y > n.y - 110);
+      if (who) {
+        if (npcDist(who) < 82) startTalk(who); else { wren.target = [who.x + (wren.x < who.x ? -40 : 40), who.y + 6]; wren.goTalk = who; }
+      } else if (Math.abs(x - cat.x) < 26 && y < cat.y + 6 && y > cat.y - 50 && dist(wren.x, wren.y, cat.x, cat.y) < 130) petCat();
+      else if (isWater(x, y)) {
         const d = dist(wren.x, wren.y - 40, x, y);
         if (d < 340 && nearWater()) startCast(x, y); else { wren.target = [x, y]; say('Walk closer to the water to cast.', 2.5); }
       } else wren.target = [x, y];
@@ -185,7 +362,9 @@
 
   function actionDown() {
     if (showJournal) { showJournal = false; return; }
-    if (state === 'walk') { aim = { on: true }; aimPower = 0; }
+    if (state === 'talk') advanceTalk();
+    else if (state === 'gift') { if (stateT > 0.6) { state = 'walk'; gift = null; } }
+    else if (state === 'walk') { const n = nearNpc(); if (n) startTalk(n); else { aim = { on: true }; aimPower = 0; } }
     else if (state === 'wait') { reelIn('Reeled in. No hurry.'); }
     else if (state === 'nibble') { startReel(); holding = true; }
     else if (state === 'reel') holding = true;
@@ -230,12 +409,17 @@
   function pickFish() {
     const p = period();
     const pool = FISH.filter(f => f.when[p]);
-    let total = pool.reduce((s, f) => s + f.when[p], 0), r = Math.random() * total;
-    for (const f of pool) { r -= f.when[p]; if (r <= 0) return f; }
+    const weight = f => f.when[p] * (has('worms') && f.pull >= 1.1 ? 2 : 1);
+    let total = pool.reduce((s, f) => s + weight(f), 0), r = Math.random() * total;
+    for (const f of pool) { r -= weight(f); if (r <= 0) return f; }
     return pool[0];
   }
   function startWait(seconds) {
-    state = 'wait'; stateT = 0; waitLeft = seconds;
+    let k = 1;
+    if (has('bread')) k *= 0.75;
+    if (heronHere()) k *= 0.85;
+    if (has('lantern') && period() === 'night') k *= 0.7;
+    state = 'wait'; stateT = 0; waitLeft = seconds * k;
     if (!fishNow) fishNow = pickFish();
     const ang = rand(0, Math.PI * 2);
     shadow.x = fl.x + Math.cos(ang) * 150; shadow.y = Math.min(fl.y + Math.sin(ang) * 60, shoreY(fl.x) - 30);
@@ -258,7 +442,9 @@
     if (stateT < 0.6) return;
     const j = journal[fishNow.id] || { count: 0, best: 0, kept: 0 };
     j.count++; j.best = Math.max(j.best, fishLen); if (keep) j.kept++;
-    journal[fishNow.id] = j; save();
+    journal[fishNow.id] = j;
+    if (keep) store.basket[fishNow.id] = (store.basket[fishNow.id] || 0) + 1;
+    save();
     say(keep ? `${fishNow.name} goes in the basket.` : `${fishNow.name} swims a little circle and is gone.`, 3.5);
     if (!keep) Sound.plop();
     reelIn('');
@@ -338,6 +524,9 @@
     }
 
     updateCat(dt);
+    updateNeighbours(dt);
+    for (const h of hearts) h.t += dt;
+    while (hearts.length && hearts[0].t > 1.6) hearts.shift();
 
     for (const r of ripples) r.t += dt;
     while (ripples.length && ripples[0].t > 2.2) ripples.shift();
@@ -348,13 +537,41 @@
 
   function ripple(x, y, size) { ripples.push({ x, y, t: 0, size }); }
 
+  function updateNeighbours(dt) {
+    const p = period();
+    for (const n of NPCS) {
+      const here = n.when.includes(p) || (talk && talk.npc === n);
+      n.alpha = clamp(n.alpha + (here ? dt : -dt) * 0.6, 0, 1);
+    }
+    if (wren.goTalk && state === 'walk') {
+      if (wren.goTalk.alpha < 0.8) wren.goTalk = null;
+      else if (npcDist(wren.goTalk) < 78) startTalk(wren.goTalk);
+    }
+    // the heron
+    const d = dist(wren.x, wren.y, heron.hx, heron.hy), wanted = p !== 'night';
+    heron.t += dt;
+    if (heron.mode === 'away') {
+      heron.a = Math.max(0, heron.a - dt);
+      if (wanted && d > 240 && heron.t > heron.next) { heron.mode = 'stand'; heron.t = 0; heron.next = rand(6, 14); heron.x = heron.hx; heron.y = heron.hy; }
+    } else if (heron.mode === 'fly') {
+      heron.x -= 120 * dt; heron.y -= 80 * dt; heron.a = Math.max(0, heron.a - dt * 0.7);
+      if (heron.a <= 0) { heron.mode = 'away'; heron.t = 0; heron.next = rand(25, 45); }
+    } else {
+      heron.a = Math.min(1, heron.a + dt * 0.6);
+      if (d < 135 || !wanted) { heron.mode = 'fly'; heron.t = 0; ripple(heron.x, heron.y, 1.2); }
+      else if (heron.mode === 'stand' && heron.t > heron.next) { heron.mode = 'stalk'; heron.t = 0; }
+      else if (heron.mode === 'stalk' && heron.t > 1.6) { heron.mode = 'strike'; heron.t = 0; ripple(heron.x - 52, heron.y - 6, 1); }
+      else if (heron.mode === 'strike' && heron.t > 0.7) { heron.mode = 'stand'; heron.t = 0; heron.next = rand(8, 18); }
+    }
+  }
+
   function moveWren(dt) {
     let dx = 0, dy = 0;
     if (keys.arrowleft || keys.a) dx -= 1;
     if (keys.arrowright || keys.d) dx += 1;
     if (keys.arrowup || keys.w) dy -= 1;
     if (keys.arrowdown || keys.s) dy += 1;
-    if (dx || dy) wren.target = null;
+    if (dx || dy) { wren.target = null; wren.goTalk = null; }
     else if (wren.target) {
       const tx = wren.target[0] - wren.x, ty = wren.target[1] - wren.y, d = Math.hypot(tx, ty);
       if (d < 5) wren.target = null; else { dx = tx / d; dy = ty / d; }
@@ -364,9 +581,9 @@
     const len = Math.hypot(dx, dy), speed = 104;
     const sx = dx / len * speed * dt, sy = dy / len * speed * dt * 0.85;
     let moved = false;
-    if (canStand(wren.x + sx, wren.y + sy)) { wren.x += sx; wren.y += sy; moved = true; }
-    else if (sx && canStand(wren.x + sx, wren.y)) { wren.x += sx; moved = true; }
-    else if (sy && canStand(wren.x, wren.y + sy)) { wren.y += sy; moved = true; }
+    if (canGo(wren.x + sx, wren.y + sy)) { wren.x += sx; wren.y += sy; moved = true; }
+    else if (sx && canGo(wren.x + sx, wren.y)) { wren.x += sx; moved = true; }
+    else if (sy && canGo(wren.x, wren.y + sy)) { wren.y += sy; moved = true; }
     if (!moved) { wren.target = null; return; }
     wren.moving = true; wren.walkT += dt;
     if (Math.abs(dx) >= Math.abs(dy) * 0.8) { wren.face = 'side'; wren.flip = dx < 0; }
@@ -427,7 +644,7 @@
 
   function drawWren() {
     shadowBlob(wren.x, wren.y - 1, 21);
-    if (state === 'walk' || state === 'title') {
+    if (strolling()) {
       const row = wren.face === 'down' ? 0 : wren.face === 'side' ? 1 : 2;
       const f = wren.moving ? Math.floor(wren.walkT * 6.5) % 4 : 0;
       const breathe = wren.moving ? 1 : 1 + Math.sin(time * 1.9) * 0.012;
@@ -509,6 +726,26 @@
     // whoever stands further down the picture is drawn later
     const things = [{ y: wren.y, draw: drawWren }, { y: cat.y, draw: drawCat },
       { y: 440, draw: () => ctx.drawImage(img.lamp, ATLAS.lamp.x, ATLAS.lamp.y) }];
+    for (const n of NPCS) {
+      if (n.alpha <= 0.01) continue;
+      things.push({ y: n.y, draw: () => {
+        ctx.globalAlpha = n.alpha;
+        shadowBlob(n.x, n.y - 1, 24 * n.size);
+        frame('neighbours', n.f, n.x, n.y, NPC_SCALE * n.size, false, 1 + Math.sin(time * 1.6 + n.x) * 0.01);
+        ctx.globalAlpha = 1;
+      } });
+    }
+    if (heron.a > 0.01) {
+      ctx.globalAlpha = heron.a;
+      const hf = { stand: 0, stalk: 1, strike: 2, fly: 3, away: 3 }[heron.mode];
+      if (heronHere()) {
+        const t = (time * 0.4) % 1;
+        ctx.strokeStyle = `rgba(255,255,250,${0.3 * (1 - t)})`; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(heron.x, heron.y - 2, 8 + t * 14, 3 + t * 4, 0, 0, 6.3); ctx.stroke();
+      }
+      frame('heron', hf, heron.x, heron.y, 0.6, true, heron.mode === 'stand' ? 1 + Math.sin(time * 1.2) * 0.008 : 1);
+      ctx.globalAlpha = 1;
+    }
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.draw();
     drawLineAndFloat();
@@ -530,6 +767,11 @@
         gr.addColorStop(0.35, `rgba(255,190,110,${0.3 * k * strength})`);
         gr.addColorStop(1, 'rgba(255,180,100,0)');
         ctx.fillStyle = gr; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+      if (fl.out && has('jar')) {
+        const gr = ctx.createRadialGradient(fl.x, fl.y, 1, fl.x, fl.y, 34);
+        gr.addColorStop(0, `rgba(240,240,150,${0.7 * k})`); gr.addColorStop(1, 'rgba(240,240,150,0)');
+        ctx.fillStyle = gr; ctx.fillRect(fl.x - 34, fl.y - 34, 68, 68);
       }
       if (dark > 0.3) {
         for (const f of flies) {
@@ -595,6 +837,34 @@
     ctx.fillText(PERIOD_NAME[period()], 68, 45);
     ctx.restore();
 
+    const inBasket = basketCount();
+    if (inBasket) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(245,235,216,0.88)'; roundRect(22, 76, 132, 40, 20); ctx.fill();
+      ctx.fillStyle = INK; ctx.font = `18px ${FONT}`; ctx.textAlign = 'left';
+      ctx.fillText(`Basket   ${inBasket}`, 40, 97);
+      ctx.restore();
+    }
+
+    // a small mark over a neighbour with something new to say
+    if (state === 'walk' && !showJournal) {
+      for (const n of NPCS) {
+        if (n.alpha < 0.8 || !hasNews(n)) continue;
+        const by = n.y - 124 * n.size + Math.sin(time * 2.4 + n.x) * 3;
+        ctx.fillStyle = 'rgba(245,235,216,0.95)'; ctx.beginPath(); ctx.arc(n.x, by, 13, 0, 6.3); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(n.x - 5, by + 11); ctx.lineTo(n.x, by + 19); ctx.lineTo(n.x + 5, by + 11); ctx.fill();
+        ctx.fillStyle = CORAL;
+        for (const o of [-6, 0, 6]) { ctx.beginPath(); ctx.arc(n.x + o, by, 2.2, 0, 6.3); ctx.fill(); }
+      }
+    }
+    for (const h of hearts) {
+      if (h.t < 0) continue;
+      const a = 1 - h.t / 1.6, x = h.x + Math.sin(h.t * 4) * 4, y = h.y - h.t * 26;
+      ctx.fillStyle = `rgba(224,142,121,${a})`;
+      ctx.beginPath(); ctx.arc(x - 3.5, y, 4.2, 0, 6.3); ctx.arc(x + 3.5, y, 4.2, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - 7.4, y + 1.6); ctx.lineTo(x, y + 10); ctx.lineTo(x + 7.4, y + 1.6); ctx.fill();
+    }
+
     // two round buttons
     for (const b of BUTTONS) {
       ctx.fillStyle = 'rgba(245,235,216,0.9)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.3); ctx.fill();
@@ -639,16 +909,113 @@
 
     // one line of help
     let help = '';
-    if (state === 'walk' && !showJournal) help = nearWater() ? 'Hold Space and let go to cast, or click the water' : '';
+    const beside = state === 'walk' ? nearNpc() : null;
+    if (beside && !showJournal) help = `Space: talk to ${beside.name}`;
+    else if (state === 'walk' && !showJournal) help = nearWater() ? 'Hold Space and let go to cast, or click the water' : '';
     else if (state === 'wait') help = 'Waiting.  Watch the float.';
     else if (state === 'nibble') help = 'A nibble!  Press Space or click';
     else if (state === 'reel') help = 'Hold to reel, let go to rest.  Keep it in the green.';
-    if (messageT > 0 && state !== 'card') pill(message, W / 2, 56, 21, Math.min(1, messageT));
+    if (messageT > 0 && state !== 'card' && state !== 'gift') pill(message, W / 2, 56, 21, Math.min(1, messageT));
     if (help && state !== 'reel') pill(help, W / 2, H - 52, 20, 0.92);
     if (state === 'reel') { ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(help, W / 2, H - 66); }
 
     if (state === 'card') drawCard();
-    if (showJournal) drawJournal();
+    if (state === 'talk') drawTalk();
+    if (state === 'gift') drawGift();
+    if (showJournal) { if (journalPage) drawKeepsakes(); else drawJournal(); }
+  }
+
+  function wrapText(text, x, y, maxW, lineH) {
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (ctx.measureText(line + word).width > maxW && line) { ctx.fillText(line.trimEnd(), x, y); y += lineH; line = ''; }
+      line += word + ' ';
+    }
+    ctx.fillText(line.trimEnd(), x, y);
+  }
+  function itemPicture(item, x, y, size, known) {
+    const a = ATLAS.items, k = size / a.cw;
+    ctx.save();
+    if (!known) { if ('filter' in ctx) ctx.filter = 'brightness(0)'; ctx.globalAlpha = 0.14; }
+    ctx.drawImage(img.items, (item.f % a.cols) * a.cw, Math.floor(item.f / a.cols) * a.ch, a.cw, a.ch, x - size / 2, y - a.ch * k / 2, size, a.ch * k);
+    ctx.restore();
+  }
+
+  function drawTalk() {
+    const n = talk.npc, x = 150, w = W - 300, h = 168, y = n.y > 520 ? 84 : H - h - 26;
+    ctx.fillStyle = 'rgba(245,235,216,0.96)'; roundRect(x, y, w, h, 24); ctx.fill();
+    ctx.strokeStyle = 'rgba(138,106,82,0.45)'; ctx.lineWidth = 2; roundRect(x + 9, y + 9, w - 18, h - 18, 17); ctx.stroke();
+    frame('neighbours', n.f, x + 112, y + h - 14, 0.82 * n.size, false, 1 + Math.sin(time * 1.6) * 0.008);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = TEAL; ctx.font = `italic 23px ${FONT}`; ctx.fillText(n.name, x + 232, y + 46);
+    ctx.fillStyle = INK; ctx.font = `22px ${FONT}`;
+    const line = talk.lines[talk.i], shown = line.slice(0, Math.floor(stateT * 48));
+    wrapText(shown, x + 232, y + 82, w - 280, 30);
+    if (shown.length >= line.length) {
+      ctx.fillStyle = `rgba(74,59,48,${0.45 + Math.sin(time * 4) * 0.25})`;
+      ctx.beginPath(); ctx.moveTo(x + w - 46, y + h - 40); ctx.lineTo(x + w - 30, y + h - 40); ctx.lineTo(x + w - 38, y + h - 29); ctx.fill();
+    }
+    ctx.textBaseline = 'middle';
+  }
+
+  function drawGift() {
+    const t = clamp(stateT / 0.5, 0, 1), ease = 1 - Math.pow(1 - t, 3);
+    const w = 430, h = 400, x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - ease) * 40;
+    ctx.save();
+    ctx.globalAlpha = ease;
+    ctx.fillStyle = 'rgba(39,54,74,0.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = PAPER; roundRect(x, y, w, h, 26); ctx.fill();
+    ctx.strokeStyle = 'rgba(138,106,82,0.5)'; ctx.lineWidth = 2; roundRect(x + 12, y + 12, w - 24, h - 24, 18); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CORAL; ctx.font = `italic 19px ${FONT}`; ctx.fillText(`a gift from ${gift.from}`, W / 2, y + 50);
+    ctx.fillStyle = 'rgba(227,178,60,0.22)'; ctx.beginPath(); ctx.arc(W / 2, y + 160, 82, 0, 6.3); ctx.fill();
+    itemPicture(gift, W / 2, y + 160 + Math.sin(time * 2) * 3, 140, true);
+    ctx.fillStyle = INK; ctx.font = `34px ${FONT}`; ctx.fillText(gift.name, W / 2, y + 286);
+    ctx.font = `italic 20px ${FONT}`; ctx.fillText(gift.text, W / 2, y + 326);
+    ctx.fillStyle = 'rgba(74,59,48,0.55)'; ctx.font = `16px ${FONT}`; ctx.fillText('Space or click', W / 2, y + h - 36);
+    ctx.restore();
+  }
+
+  function journalFrame(title, sub) {
+    const w = 980, h = 660, x = W / 2 - w / 2, y = H / 2 - h / 2;
+    ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#8a6a52'; roundRect(x - 10, y - 10, w + 20, h + 20, 30); ctx.fill();
+    ctx.fillStyle = PAPER; roundRect(x, y, w, h, 22); ctx.fill();
+    ctx.textAlign = 'center';
+    // two tabs
+    ['Fish', 'Keepsakes'].forEach((name, i) => {
+      const tx = W / 2 + (i ? 150 : -150), on = journalPage === i;
+      ctx.font = `${on ? 'italic 36px' : '24px'} ${FONT}`;
+      ctx.fillStyle = on ? INK : 'rgba(74,59,48,0.45)';
+      ctx.fillText(name, tx, y + 50);
+      if (on) { ctx.fillStyle = MUSTARD; roundRect(tx - 50, y + 72, 100, 4, 2); ctx.fill(); }
+    });
+    ctx.font = `17px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.6)';
+    ctx.fillText(sub, W / 2, y + 100);
+    return [x, y, w, h];
+  }
+
+  function drawKeepsakes() {
+    const all = Object.keys(ITEMS);
+    const [x, y, w] = journalFrame('Keepsakes', `${store.items.length} of ${all.length} given   ·   Tab to turn the page   ·   J to close`);
+    const cols = 3, cw = (w - 60) / cols, chh = 172;
+    all.forEach((id, i) => {
+      const item = ITEMS[id], known = has(id);
+      const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 126 + Math.floor(i / cols) * chh;
+      ctx.fillStyle = known ? 'rgba(227,178,60,0.16)' : 'rgba(74,59,48,0.06)';
+      roundRect(cx - cw / 2 + 8, cy, cw - 16, chh - 12, 14); ctx.fill();
+      itemPicture(item, cx - cw / 2 + 78, cy + 80, 96, known);
+      ctx.textAlign = 'left';
+      if (known) {
+        ctx.fillStyle = INK; ctx.font = `20px ${FONT}`; ctx.fillText(item.name, cx - cw / 2 + 140, cy + 50);
+        ctx.fillStyle = 'rgba(74,59,48,0.7)'; ctx.font = `italic 15px ${FONT}`;
+        ctx.textBaseline = 'alphabetic'; wrapText(item.text, cx - cw / 2 + 140, cy + 84, cw - 166, 20); ctx.textBaseline = 'middle';
+        ctx.fillStyle = TEAL; ctx.font = `15px ${FONT}`; ctx.fillText(`from ${item.from}`, cx - cw / 2 + 140, cy + 136);
+      } else {
+        ctx.fillStyle = 'rgba(74,59,48,0.5)'; ctx.font = `italic 18px ${FONT}`; ctx.fillText('? ? ?', cx - cw / 2 + 140, cy + 70);
+        ctx.font = `italic 15px ${FONT}`; ctx.fillText(`${item.from} has a wish`, cx - cw / 2 + 140, cy + 98);
+      }
+    });
   }
 
   function drawCard() {
@@ -680,18 +1047,11 @@
   }
 
   function drawJournal() {
-    const w = 980, h = 660, x = W / 2 - w / 2, y = H / 2 - h / 2;
-    ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#8a6a52'; roundRect(x - 10, y - 10, w + 20, h + 20, 30); ctx.fill();
-    ctx.fillStyle = PAPER; roundRect(x, y, w, h, 22); ctx.fill();
-    ctx.textAlign = 'center'; ctx.fillStyle = INK;
-    ctx.font = `italic 38px ${FONT}`; ctx.fillText('Fishing Journal', W / 2, y + 52);
     const got = FISH.filter(f => journal[f.id]).length;
-    ctx.font = `18px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.65)';
-    ctx.fillText(`${got} of ${FISH.length} found   ·   click or press J to close`, W / 2, y + 88);
+    const [x, y, w] = journalFrame('Fish', `${got} of ${FISH.length} found   ·   Tab to turn the page   ·   J to close`);
     const cols = 4, cw = (w - 60) / cols, chh = 172;
     FISH.forEach((f, i) => {
-      const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 120 + Math.floor(i / cols) * chh;
+      const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 126 + Math.floor(i / cols) * chh;
       const j = journal[f.id];
       ctx.fillStyle = j ? 'rgba(127,184,176,0.22)' : 'rgba(74,59,48,0.06)';
       roundRect(cx - cw / 2 + 8, cy, cw - 16, chh - 12, 14); ctx.fill();
@@ -700,7 +1060,8 @@
       if (j) {
         ctx.fillStyle = INK; ctx.font = `19px ${FONT}`; ctx.fillText(f.name, cx, cy + 122);
         ctx.fillStyle = 'rgba(74,59,48,0.65)'; ctx.font = `15px ${FONT}`;
-        ctx.fillText(`caught ${j.count}   ·   best ${j.best} cm`, cx, cy + 144);
+        const inB = store.basket[f.id] ? `   ·   ${store.basket[f.id]} in basket` : '';
+        ctx.fillText(`caught ${j.count}   ·   best ${j.best} cm${inB}`, cx, cy + 144);
       } else {
         ctx.fillStyle = 'rgba(74,59,48,0.5)'; ctx.font = `italic 17px ${FONT}`;
         const times = Object.keys(f.when).map(p => PERIOD_NAME[p].toLowerCase());
@@ -735,6 +1096,10 @@
   // Scenes for checking the game by eye: index.html?demo=wait&t=0.85
   function demo(kind) {
     state = 'walk';
+    for (const n of NPCS) n.alpha = 1;
+    if (kind === 'talk') { wren.x = 596; wren.y = 716; heron.mode = 'stand'; heron.a = 1; store.met = {}; startTalk(NPCS[0]); stateT = 9; return; }
+    if (kind === 'gift') { gift = ITEMS.jar; state = 'gift'; stateT = 2; return; }
+    if (kind === 'keepsakes') { store.items = ['bread', 'oar', 'jar', 'painting']; showJournal = true; journalPage = 1; return; }
     if (kind === 'walk') { wren.x = 480; wren.y = 640; wren.face = 'side'; cat.x = 420; cat.y = 655; return; }
     wren.x = 626; wren.y = 262; wren.face = 'side'; wren.flip = false; cat.x = 590; cat.y = 280;
     fl.x = fl.tx = 860; fl.y = fl.ty = 200; fl.out = true; fishNow = FISH[kind === 'card' ? 2 : 1]; fishLen = 24.5;
