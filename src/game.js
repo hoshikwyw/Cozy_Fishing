@@ -453,43 +453,81 @@
     keys[k] = false;
     if (k === ' ' || k === 'enter') actionUp();
   });
-  function toMap(e) {
-    const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+  // ---- the screen: the world is seen through a camera that follows Wren, and the
+  // interface has its own scale, so that text stays readable on a phone
+  let pixel = 1, SW = W, SH = H, UW = W, UH = H, uiS = 1, fitK = 1;
+  const cam = { x: 0, y: 0, s: 1, ready: false };
+  let touch = params.has('touch') || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  function resize() {
+    SW = window.innerWidth; SH = window.innerHeight;
+    canvas.style.width = SW + 'px'; canvas.style.height = SH + 'px';
+    pixel = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(SW * pixel); canvas.height = Math.round(SH * pixel);
+    const contain = Math.min(SW / W, SH / H), cover = Math.max(SW / W, SH / H);
+    cam.s = Math.min(cover, Math.max(contain, 0.66)); // the whole map if it fits at a readable size, otherwise zoomed in
+    uiS = clamp(Math.min(SW / 700, SH / 520), 0.4, 1.3);
+    UW = SW / uiS; UH = SH / uiS; cam.ready = false;
   }
-  const BUTTONS = [
-    { id: 'journal', x: W - 70, y: H - 70, r: 30 },
-    { id: 'sound', x: W - 140, y: H - 70, r: 30 },
-  ];
+  window.addEventListener('resize', resize); window.addEventListener('orientationchange', resize); resize();
+  function updateCamera(dt) {
+    const vw = SW / cam.s, vh = SH / cam.s;
+    const fx = fl.out ? (wren.x + fl.x) / 2 : wren.x, fy = (fl.out ? (wren.y + fl.y) / 2 : wren.y) - 50;
+    const tx = vw >= W ? (W - vw) / 2 : clamp(fx - vw / 2, 0, W - vw);
+    const ty = vh >= H ? (H - vh) / 2 : clamp(fy - vh / 2, 0, H - vh);
+    if (!cam.ready) { cam.x = tx; cam.y = ty; cam.ready = true; }
+    else { const k = Math.min(1, dt * 4); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; }
+  }
+
+  // what the big touch button would do just now ('' = nothing, so it is hidden)
+  function actionLabel() {
+    if (showJournal) return '';
+    if (state === 'walk') return nearNpc() ? 'Talk' : nearWater() ? 'Cast' : '';
+    return { wait: 'Reel in', nibble: 'Hook!', reel: 'Reel' }[state] || '';
+  }
+  function buttons() {
+    const list = [{ id: 'journal', x: UW - 56, y: 56, r: 32 }, { id: 'sound', x: UW - 132, y: 56, r: 32 }];
+    const label = touch && actionLabel();
+    if (label) list.push({ id: 'action', x: UW - 100, y: UH - 104, r: 62, label });
+    return list;
+  }
+  let actionHeld = false;
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
+    if (e.pointerType === 'touch') touch = true;
     Sound.start();
-    const [x, y] = toMap(e);
+    const r = canvas.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
+    const ux = cx / uiS, uy = cy / uiS;             // where that is on the interface
+    const x = cx / cam.s + cam.x, y = cy / cam.s + cam.y; // and in the world
     if (state === 'title') { begin(); return; }
     if (showJournal) {
-      if (y > H / 2 - 330 && y < H / 2 - 220 && Math.abs(x - W / 2) < 300) journalPage = x < W / 2 ? 0 : 1; else showJournal = false;
+      const jx = (ux - UW / 2) / fitK + UW / 2, jy = (uy - UH / 2) / fitK + UH / 2;
+      if (jy > UH / 2 - 330 && jy < UH / 2 - 220 && Math.abs(jx - UW / 2) < 300) journalPage = jx < UW / 2 ? 0 : 1; else showJournal = false;
       Sound.page(); return;
     }
-    for (const b of BUTTONS) {
-      if (dist(x, y, b.x, b.y) < b.r + 6) {
-        if (b.id === 'journal') toggleJournal(); else Sound.toggle();
-        return;
-      }
+    for (const b of buttons()) {
+      if (dist(ux, uy, b.x, b.y) > b.r + 8) continue;
+      if (b.id === 'journal') toggleJournal(); else if (b.id === 'sound') Sound.toggle(); else { actionHeld = true; actionDown(); }
+      return;
     }
-    if (state === 'card') { closeCard(!(x < W / 2 && y > H / 2 + 120)); return; }
+    if (state === 'card') { closeCard(!(ux < UW / 2 && uy > UH / 2 + 120 * fitK)); return; }
     pointerDown = true;
     if (state === 'walk') {
-      const who = NPCS.find(n => n.alpha > 0.8 && Math.abs(x - n.x) < 34 && y < n.y + 8 && y > n.y - 110);
+      const who = NPCS.find(n => n.alpha > 0.8 && Math.abs(x - n.x) < 38 && y < n.y + 10 && y > n.y - 114);
       if (who) {
         if (npcDist(who) < 82) startTalk(who); else { wren.target = [who.x + (wren.x < who.x ? -40 : 40), who.y + 6]; wren.goTalk = who; }
-      } else if (Math.abs(x - cat.x) < 26 && y < cat.y + 6 && y > cat.y - 50 && dist(wren.x, wren.y, cat.x, cat.y) < 130) petCat();
+      } else if (Math.abs(x - cat.x) < 30 && y < cat.y + 8 && y > cat.y - 54 && dist(wren.x, wren.y, cat.x, cat.y) < 130) petCat();
       else if (isWater(x, y)) {
         const d = dist(wren.x, wren.y - 40, x, y);
         if (d < 340 && nearWater()) startCast(x, y); else { wren.target = [x, y]; say('Walk closer to the water to cast.', 2.5); }
       } else wren.target = [x, y];
-    } else actionDown();
+    } else if (!(touch && state === 'wait')) actionDown(); // on a phone a stray tap must not reel the line in
   });
-  window.addEventListener('pointerup', () => { if (pointerDown) { pointerDown = false; if (state !== 'walk') actionUp(); } });
+  function pointerEnd() {
+    if (actionHeld) { actionHeld = false; actionUp(); }
+    else if (pointerDown) { pointerDown = false; if (state !== 'walk') actionUp(); }
+  }
+  window.addEventListener('pointerup', pointerEnd); window.addEventListener('pointercancel', pointerEnd);
+  window.addEventListener('contextmenu', e => e.preventDefault());
 
   function begin() { state = 'walk'; stateT = 0; say('Walk to the end of the dock and cast a line.', 6); }
   function toggleJournal() { if (state === 'title') return; showJournal = !showJournal; Sound.page(); }
@@ -617,7 +655,7 @@
         place = PLACES[e.to]; wren.x = e.x; wren.y = e.y; cat.x = e.x + (e.x < W / 2 ? -26 : 26); cat.y = e.y + 12;
         settle(); smoke.length = 0; ripples.length = 0;
         heron.mode = 'away'; heron.a = 0; heron.t = 0; heron.next = 6;
-        travel.done = true; say(place.name, 3);
+        travel.done = true; cam.ready = false; say(place.name, 3);
       }
       if (travel.t >= 1) { state = 'walk'; stateT = 0; travel = null; }
     }
@@ -1044,18 +1082,59 @@
     ctx.restore();
   }
 
+  // things drawn over the world but fixed to it: speech marks, hearts, the aiming ring
+  function drawMarks() {
+    // a small mark over a neighbour with something new to say
+    if (state === 'walk' && !showJournal) {
+      for (const n of NPCS) {
+        if (n.alpha < 0.8 || !hasNews(n)) continue;
+        const by = n.y - 124 * n.size + Math.sin(time * 2.4 + n.x) * 3;
+        ctx.fillStyle = 'rgba(245,235,216,0.95)'; ctx.beginPath(); ctx.arc(n.x, by, 13, 0, 6.3); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(n.x - 5, by + 11); ctx.lineTo(n.x, by + 19); ctx.lineTo(n.x + 5, by + 11); ctx.fill();
+        ctx.fillStyle = CORAL;
+        for (const o of [-6, 0, 6]) { ctx.beginPath(); ctx.arc(n.x + o, by, 2.2, 0, 6.3); ctx.fill(); }
+      }
+    }
+    for (const h of hearts) {
+      if (h.t < 0) continue;
+      const a = 1 - h.t / 1.6, x = h.x + Math.sin(h.t * 4) * 4, y = h.y - h.t * 26;
+      ctx.fillStyle = `rgba(224,142,121,${a})`;
+      ctx.beginPath(); ctx.arc(x - 3.5, y, 4.2, 0, 6.3); ctx.arc(x + 3.5, y, 4.2, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - 7.4, y + 1.6); ctx.lineTo(x, y + 10); ctx.lineTo(x + 7.4, y + 1.6); ctx.fill();
+    }
+
+    // aiming
+    if (aim) {
+      const spot = aimSpot();
+      if (spot) {
+        ctx.strokeStyle = 'rgba(245,235,216,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
+        ctx.beginPath(); ctx.ellipse(spot[0], spot[1], 16, 7, 0, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+
+  }
+
+  // run a drawing function shrunk, if need be, to fit the screen (cards and the journal)
+  function fitted(needW, needH, draw) {
+    fitK = Math.min(1, (UW - 16) / needW, (UH - 16) / needH);
+    ctx.save(); ctx.translate(UW / 2, UH / 2); ctx.scale(fitK, fitK); ctx.translate(-UW / 2, -UH / 2);
+    draw(); ctx.restore();
+  }
+
   function drawUI() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (travel) { ctx.fillStyle = `rgba(39,54,74,${clamp(1 - Math.abs(travel.t - 0.5) * 2, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
+    if (travel) { ctx.fillStyle = `rgba(39,54,74,${clamp(1 - Math.abs(travel.t - 0.5) * 2, 0, 1)})`; ctx.fillRect(-4000, -4000, UW + 8000, UH + 8000); }
     if (state === 'title') {
-      ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(-4000, -4000, UW + 8000, UH + 8000);
       ctx.fillStyle = PAPER; ctx.font = `italic 92px ${FONT}`;
-      ctx.fillText('Cozy Fishing', W / 2, 118);
+      ctx.fillText('Cozy Fishing', UW / 2, 118);
       ctx.font = `24px ${FONT}`;
-      ctx.fillText('a quiet lake, a dock, and no hurry at all', W / 2, 182);
-      pill('Click or press any key to begin', W / 2, H - 104, 22, 0.75 + Math.sin(time * 2) * 0.2);
+      ctx.fillText('a quiet lake, a dock, and no hurry at all', UW / 2, 182);
+      pill(touch ? 'Tap to begin' : 'Click or press any key to begin', UW / 2, UH - 104, 22, 0.75 + Math.sin(time * 2) * 0.2);
       ctx.fillStyle = 'rgba(245,235,216,0.85)'; ctx.font = `17px ${FONT}`;
-      ctx.fillText('Walk: arrow keys or click   ·   Cast and reel: Space or click the water   ·   Journal: J   ·   Sound: M', W / 2, H - 46);
+      ctx.fillText(touch ? 'Tap to walk   ·   Tap the water to cast   ·   Hold to reel'
+        : 'Walk: arrow keys or click   ·   Cast and reel: Space or click the water   ·   Journal: J   ·   Sound: M', UW / 2, UH - 46);
+      if (touch && SH > SW) pill('Turn your phone sideways for a wider view', UW / 2, UH - 170, 18, 0.85);
       return;
     }
 
@@ -1078,27 +1157,14 @@
       ctx.restore();
     }
 
-    // a small mark over a neighbour with something new to say
-    if (state === 'walk' && !showJournal) {
-      for (const n of NPCS) {
-        if (n.alpha < 0.8 || !hasNews(n)) continue;
-        const by = n.y - 124 * n.size + Math.sin(time * 2.4 + n.x) * 3;
-        ctx.fillStyle = 'rgba(245,235,216,0.95)'; ctx.beginPath(); ctx.arc(n.x, by, 13, 0, 6.3); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(n.x - 5, by + 11); ctx.lineTo(n.x, by + 19); ctx.lineTo(n.x + 5, by + 11); ctx.fill();
-        ctx.fillStyle = CORAL;
-        for (const o of [-6, 0, 6]) { ctx.beginPath(); ctx.arc(n.x + o, by, 2.2, 0, 6.3); ctx.fill(); }
-      }
-    }
-    for (const h of hearts) {
-      if (h.t < 0) continue;
-      const a = 1 - h.t / 1.6, x = h.x + Math.sin(h.t * 4) * 4, y = h.y - h.t * 26;
-      ctx.fillStyle = `rgba(224,142,121,${a})`;
-      ctx.beginPath(); ctx.arc(x - 3.5, y, 4.2, 0, 6.3); ctx.arc(x + 3.5, y, 4.2, 0, 6.3); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x - 7.4, y + 1.6); ctx.lineTo(x, y + 10); ctx.lineTo(x + 7.4, y + 1.6); ctx.fill();
-    }
-
     // two round buttons
-    for (const b of BUTTONS) {
+    for (const b of buttons()) {
+      if (b.id === 'action') { // the big button for thumbs
+        ctx.fillStyle = holding || aim ? 'rgba(227,178,60,1)' : 'rgba(227,178,60,0.88)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.3); ctx.fill();
+        ctx.strokeStyle = 'rgba(245,235,216,0.9)'; ctx.lineWidth = 4; ctx.stroke();
+        ctx.fillStyle = INK; ctx.font = `24px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(b.label, b.x, b.y + 1);
+        continue;
+      }
       ctx.fillStyle = 'rgba(245,235,216,0.9)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.3); ctx.fill();
       ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
       if (b.id === 'journal') {
@@ -1113,18 +1179,9 @@
       }
     }
 
-    // aiming
-    if (aim) {
-      const spot = aimSpot();
-      if (spot) {
-        ctx.strokeStyle = 'rgba(245,235,216,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
-        ctx.beginPath(); ctx.ellipse(spot[0], spot[1], 16, 7, 0, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
-      }
-    }
-
     // the line: a soft bar with a comfortable middle
     if (state === 'reel') {
-      const bx = W / 2 - 170, by = H - 132, bw = 340, bh = 18;
+      const bx = UW / 2 - 170, by = UH - 132, bw = 340, bh = 18;
       ctx.fillStyle = 'rgba(245,235,216,0.92)'; roundRect(bx - 16, by - 40, bw + 32, bh + 106, 20); ctx.fill();
       ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.textAlign = 'center';
       ctx.fillText('slack', bx + 30, by - 17); ctx.fillText('tight', bx + bw - 30, by - 17);
@@ -1143,29 +1200,33 @@
     let help = '';
     const beside = state === 'walk' ? nearNpc() : null;
     const way = state === 'walk' && place.exits.find(e => e.to && wren.y > e.y0 && wren.y < e.y1 && (e.side === 'left' ? wren.x < 150 : wren.x > W - 150));
-    if (beside && !showJournal) help = `Space: talk to ${beside.name}`;
+    if (beside && !showJournal) help = touch ? `Tap ${beside.name} to talk` : `Space: talk to ${beside.name}`;
     else if (way && !showJournal) help = way.side === 'left' ? `←  ${PLACES[way.to].name}` : `${PLACES[way.to].name}  →`;
-    else if (state === 'walk' && !showJournal) help = nearWater() ? 'Hold Space and let go to cast, or click the water' : '';
+    else if (state === 'walk' && !showJournal) help = nearWater() ? (touch ? 'Tap the water to cast' : 'Hold Space and let go to cast, or click the water') : '';
     else if (state === 'wait') help = 'Waiting.  Watch the float.';
-    else if (state === 'nibble') help = 'A nibble!  Press Space or click';
+    else if (state === 'nibble') help = touch ? 'A nibble!  Tap!' : 'A nibble!  Press Space or click';
     else if (state === 'reel') help = 'Hold to reel, let go to rest.  Keep it in the green.';
-    if (messageT > 0 && state !== 'card' && state !== 'gift') pill(message, W / 2, 56, 21, Math.min(1, messageT));
-    if (help && state !== 'reel') pill(help, W / 2, H - 52, 20, 0.92);
-    if (state === 'reel') { ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(help, W / 2, H - 66); }
+    if (messageT > 0 && state !== 'card' && state !== 'gift') pill(message, UW / 2, 56, 21, Math.min(1, messageT));
+    if (help && state !== 'reel') pill(help, UW / 2, UH - 52, 20, 0.92);
+    if (state === 'reel') { ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(help, UW / 2, UH - 66); }
 
-    if (state === 'card') drawCard();
+    if (state === 'card') fitted(500, 530, drawCard);
     if (state === 'talk') drawTalk();
-    if (state === 'gift') drawGift();
-    if (showJournal) { if (journalPage) drawKeepsakes(); else drawJournal(); }
+    if (state === 'gift') fitted(460, 430, drawGift);
+    if (showJournal) fitted(1010, 690, journalPage ? drawKeepsakes : drawJournal);
   }
 
-  function wrapText(text, x, y, maxW, lineH) {
-    let line = '';
+  function wrapText(text, x, y, maxW, lineH, countOnly) {
+    let line = '', lines = 1;
     for (const word of text.split(' ')) {
-      if (ctx.measureText(line + word).width > maxW && line) { ctx.fillText(line.trimEnd(), x, y); y += lineH; line = ''; }
+      if (ctx.measureText(line + word).width > maxW && line) {
+        if (!countOnly) ctx.fillText(line.trimEnd(), x, y);
+        y += lineH; line = ''; lines++;
+      }
       line += word + ' ';
     }
-    ctx.fillText(line.trimEnd(), x, y);
+    if (!countOnly) ctx.fillText(line.trimEnd(), x, y);
+    return lines;
   }
   function itemPicture(item, x, y, size, known) {
     const a = ATLAS.items, k = size / a.cw;
@@ -1176,15 +1237,20 @@
   }
 
   function drawTalk() {
-    const n = talk.npc, x = 150, w = W - 300, h = 168, y = n.y > 520 ? 84 : H - h - 26;
+    const n = talk.npc, wide = UW > 900, margin = UW > 1100 ? 150 : 16, x = margin, w = UW - margin * 2;
+    const tx = x + (wide ? 232 : 150), tw = x + w - 44 - tx, line = talk.lines[talk.i];
+    ctx.font = `22px ${FONT}`;
+    const h = Math.max(168, 100 + wrapText(line, 0, 0, tw, 30, true) * 30);
+    // keep the panel off whoever is speaking
+    const y = (n.y - cam.y) * cam.s / uiS > UH * 0.5 ? 84 : UH - h - 26;
     ctx.fillStyle = 'rgba(245,235,216,0.96)'; roundRect(x, y, w, h, 24); ctx.fill();
     ctx.strokeStyle = 'rgba(138,106,82,0.45)'; ctx.lineWidth = 2; roundRect(x + 9, y + 9, w - 18, h - 18, 17); ctx.stroke();
-    frame('neighbours', n.f, x + 112, y + h - 14, 0.82 * n.size, false, 1 + Math.sin(time * 1.6) * 0.008);
+    frame('neighbours', n.f, x + (wide ? 112 : 76), y + h - 14, (wide ? 0.82 : 0.56) * n.size, false, 1 + Math.sin(time * 1.6) * 0.008);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = TEAL; ctx.font = `italic 23px ${FONT}`; ctx.fillText(n.name, x + 232, y + 46);
+    ctx.fillStyle = TEAL; ctx.font = `italic 23px ${FONT}`; ctx.fillText(n.name, tx, y + 46);
     ctx.fillStyle = INK; ctx.font = `22px ${FONT}`;
-    const line = talk.lines[talk.i], shown = line.slice(0, Math.floor(stateT * 48));
-    wrapText(shown, x + 232, y + 82, w - 280, 30);
+    const shown = line.slice(0, Math.floor(stateT * 48));
+    wrapText(shown, tx, y + 82, tw, 30);
     if (shown.length >= line.length) {
       ctx.fillStyle = `rgba(74,59,48,${0.45 + Math.sin(time * 4) * 0.25})`;
       ctx.beginPath(); ctx.moveTo(x + w - 46, y + h - 40); ctx.lineTo(x + w - 30, y + h - 40); ctx.lineTo(x + w - 38, y + h - 29); ctx.fill();
@@ -1194,44 +1260,44 @@
 
   function drawGift() {
     const t = clamp(stateT / 0.5, 0, 1), ease = 1 - Math.pow(1 - t, 3);
-    const w = 430, h = 400, x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - ease) * 40;
+    const w = 430, h = 400, x = UW / 2 - w / 2, y = UH / 2 - h / 2 + (1 - ease) * 40;
     ctx.save();
     ctx.globalAlpha = ease;
-    ctx.fillStyle = 'rgba(39,54,74,0.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(39,54,74,0.35)'; ctx.fillRect(-4000, -4000, UW + 8000, UH + 8000);
     ctx.fillStyle = PAPER; roundRect(x, y, w, h, 26); ctx.fill();
     ctx.strokeStyle = 'rgba(138,106,82,0.5)'; ctx.lineWidth = 2; roundRect(x + 12, y + 12, w - 24, h - 24, 18); ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = CORAL; ctx.font = `italic 19px ${FONT}`; ctx.fillText(`a gift from ${gift.from}`, W / 2, y + 50);
-    ctx.fillStyle = 'rgba(227,178,60,0.22)'; ctx.beginPath(); ctx.arc(W / 2, y + 160, 82, 0, 6.3); ctx.fill();
-    itemPicture(gift, W / 2, y + 160 + Math.sin(time * 2) * 3, 140, true);
-    ctx.fillStyle = INK; ctx.font = `34px ${FONT}`; ctx.fillText(gift.name, W / 2, y + 286);
-    ctx.font = `italic 20px ${FONT}`; ctx.fillText(gift.text, W / 2, y + 326);
-    ctx.fillStyle = 'rgba(74,59,48,0.55)'; ctx.font = `16px ${FONT}`; ctx.fillText('Space or click', W / 2, y + h - 36);
+    ctx.fillStyle = CORAL; ctx.font = `italic 19px ${FONT}`; ctx.fillText(`a gift from ${gift.from}`, UW / 2, y + 50);
+    ctx.fillStyle = 'rgba(227,178,60,0.22)'; ctx.beginPath(); ctx.arc(UW / 2, y + 160, 82, 0, 6.3); ctx.fill();
+    itemPicture(gift, UW / 2, y + 160 + Math.sin(time * 2) * 3, 140, true);
+    ctx.fillStyle = INK; ctx.font = `34px ${FONT}`; ctx.fillText(gift.name, UW / 2, y + 286);
+    ctx.font = `italic 20px ${FONT}`; ctx.fillText(gift.text, UW / 2, y + 326);
+    ctx.fillStyle = 'rgba(74,59,48,0.55)'; ctx.font = `16px ${FONT}`; ctx.fillText(touch ? 'Tap' : 'Space or click', UW / 2, y + h - 36);
     ctx.restore();
   }
 
   function journalFrame(title, sub) {
-    const w = 980, h = 660, x = W / 2 - w / 2, y = H / 2 - h / 2;
-    ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(0, 0, W, H);
+    const w = 980, h = 660, x = UW / 2 - w / 2, y = UH / 2 - h / 2;
+    ctx.fillStyle = 'rgba(39,54,74,0.45)'; ctx.fillRect(-4000, -4000, UW + 8000, UH + 8000);
     ctx.fillStyle = '#8a6a52'; roundRect(x - 10, y - 10, w + 20, h + 20, 30); ctx.fill();
     ctx.fillStyle = PAPER; roundRect(x, y, w, h, 22); ctx.fill();
     ctx.textAlign = 'center';
     // two tabs
     ['Fish', 'Keepsakes'].forEach((name, i) => {
-      const tx = W / 2 + (i ? 150 : -150), on = journalPage === i;
+      const tx = UW / 2 + (i ? 150 : -150), on = journalPage === i;
       ctx.font = `${on ? 'italic 36px' : '24px'} ${FONT}`;
       ctx.fillStyle = on ? INK : 'rgba(74,59,48,0.45)';
       ctx.fillText(name, tx, y + 50);
       if (on) { ctx.fillStyle = MUSTARD; roundRect(tx - 50, y + 72, 100, 4, 2); ctx.fill(); }
     });
     ctx.font = `17px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.6)';
-    ctx.fillText(sub, W / 2, y + 100);
+    ctx.fillText(sub, UW / 2, y + 100);
     return [x, y, w, h];
   }
 
   function drawKeepsakes() {
     const all = Object.keys(ITEMS);
-    const [x, y, w] = journalFrame('Keepsakes', `${store.items.length} of ${all.length} given   ·   Tab to turn the page   ·   J to close`);
+    const [x, y, w] = journalFrame('Keepsakes', `${store.items.length} of ${all.length} given   ·   ${touch ? 'tap a title to turn the page, tap elsewhere to close' : 'Tab to turn the page   ·   J to close'}`);
     const cols = 3, cw = (w - 60) / cols, chh = 172;
     all.forEach((id, i) => {
       const item = ITEMS[id], known = has(id);
@@ -1254,35 +1320,35 @@
 
   function drawCard() {
     const t = clamp(stateT / 0.5, 0, 1), ease = 1 - Math.pow(1 - t, 3);
-    const w = 470, h = 500, x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - ease) * 40;
+    const w = 470, h = 500, x = UW / 2 - w / 2, y = UH / 2 - h / 2 + (1 - ease) * 40;
     ctx.save();
     ctx.globalAlpha = ease;
-    ctx.fillStyle = 'rgba(39,54,74,0.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(39,54,74,0.35)'; ctx.fillRect(-4000, -4000, UW + 8000, UH + 8000);
     ctx.fillStyle = PAPER; roundRect(x, y, w, h, 26); ctx.fill();
     ctx.strokeStyle = 'rgba(138,106,82,0.5)'; ctx.lineWidth = 2; roundRect(x + 12, y + 12, w - 24, h - 24, 18); ctx.stroke();
     ctx.fillStyle = 'rgba(127,184,176,0.3)'; roundRect(x + 40, y + 78, w - 80, 190, 16); ctx.fill();
-    fishPicture(fishNow, W / 2, y + 173 + Math.sin(time * 2) * 3, w - 130, 160, true);
+    fishPicture(fishNow, UW / 2, y + 173 + Math.sin(time * 2) * 3, w - 130, 160, true);
     ctx.textAlign = 'center'; ctx.fillStyle = INK;
-    if (firstCatch) { ctx.fillStyle = CORAL; ctx.font = `italic 19px ${FONT}`; ctx.fillText('a new page in the journal', W / 2, y + 50); ctx.fillStyle = INK; }
-    else { ctx.font = `italic 19px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.6)'; ctx.fillText('you caught', W / 2, y + 50); ctx.fillStyle = INK; }
-    ctx.font = `36px ${FONT}`; ctx.fillText(fishNow.name, W / 2, y + 310);
+    if (firstCatch) { ctx.fillStyle = CORAL; ctx.font = `italic 19px ${FONT}`; ctx.fillText('a new page in the journal', UW / 2, y + 50); ctx.fillStyle = INK; }
+    else { ctx.font = `italic 19px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.6)'; ctx.fillText('you caught', UW / 2, y + 50); ctx.fillStyle = INK; }
+    ctx.font = `36px ${FONT}`; ctx.fillText(fishNow.name, UW / 2, y + 310);
     ctx.font = `20px ${FONT}`; ctx.fillStyle = 'rgba(74,59,48,0.7)';
-    ctx.fillText(`${fishLen} cm`, W / 2, y + 346);
+    ctx.fillText(`${fishLen} cm`, UW / 2, y + 346);
     ctx.font = `italic 20px ${FONT}`; ctx.fillStyle = INK;
-    ctx.fillText(`“${fishNow.text}”`, W / 2, y + 388);
+    ctx.fillText(`“${fishNow.text}”`, UW / 2, y + 388);
     // two choices
     ctx.font = `20px ${FONT}`;
     ctx.fillStyle = 'rgba(74,59,48,0.12)'; roundRect(x + 40, y + h - 80, 180, 48, 24); ctx.fill();
     ctx.fillStyle = MUSTARD; roundRect(x + w - 220, y + h - 80, 180, 48, 24); ctx.fill();
     ctx.fillStyle = INK;
-    ctx.fillText('Let it go  (R)', x + 130, y + h - 55);
-    ctx.fillText('Keep  (Space)', x + w - 130, y + h - 55);
+    ctx.fillText(touch ? 'Let it go' : 'Let it go  (R)', x + 130, y + h - 55);
+    ctx.fillText(touch ? 'Keep' : 'Keep  (Space)', x + w - 130, y + h - 55);
     ctx.restore();
   }
 
   function drawJournal() {
     const got = FISH.filter(f => journal[f.id]).length;
-    const [x, y, w] = journalFrame('Fish', `${got} of ${FISH.length} found   ·   Tab to turn the page   ·   J to close`);
+    const [x, y, w] = journalFrame('Fish', `${got} of ${FISH.length} found   ·   ${touch ? 'tap a title to turn the page, tap elsewhere to close' : 'Tab to turn the page   ·   J to close'}`);
     const cols = 6, cw = (w - 60) / cols, chh = 172;
     FISH.forEach((f, i) => {
       const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 126 + Math.floor(i / cols) * chh;
@@ -1322,15 +1388,6 @@
   }
 
   // ------------------------------------------------------------- size and loop
-  let pixel = 1;
-  function resize() {
-    const k = Math.min(window.innerWidth / W, window.innerHeight / H) * 0.98;
-    canvas.style.width = Math.floor(W * k) + 'px'; canvas.style.height = Math.floor(H * k) + 'px';
-    pixel = Math.min(2, Math.max(1, k * (window.devicePixelRatio || 1)));
-    canvas.width = Math.round(W * pixel); canvas.height = Math.round(H * pixel);
-  }
-  window.addEventListener('resize', resize); resize();
-
   // Scenes for checking the game by eye: index.html?demo=wait&t=0.85
   function demo(kind) {
     state = 'walk';
@@ -1352,15 +1409,21 @@
   let last = 0, simulate = +params.get('sim') || 0;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-    ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingQuality = 'high';
-    if (loaded < names.length) {
-      ctx.fillStyle = '#27364a'; ctx.fillRect(0, 0, W, H);
-    } else {
+    ctx.fillStyle = '#27364a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (loaded >= names.length) {
       update(dt);
       if (simulate) { for (let i = 0; i < simulate; i++) update(1 / 60); simulate = 0; } // for testing: skip ahead
+      updateCamera(dt);
+      const k = pixel * cam.s;
+      ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
       drawWorld();
       if (DEBUG) drawDebug();
+      drawMarks();
+      ctx.restore();
+      ctx.setTransform(pixel * uiS, 0, 0, pixel * uiS, 0, 0);
       drawUI();
     }
     requestAnimationFrame(loop);
