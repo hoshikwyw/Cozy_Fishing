@@ -345,3 +345,78 @@ and almost transparent fins.
 | 12 | `reed-shallows-day.png` | ☐ |
 | 13 | `props-reeds.png` | ☐ |
 | 14 | `fish-3.png` (optional) | ☐ |
+
+---
+
+# Willow Creek
+
+Attach `reed-shallows-day.jpeg` to the map prompt so the paint, the angle and the scale match. The path from Reed Shallows comes in on the right.
+
+## 15. Willow Creek map → `willow-creek-day.png`
+
+Size: landscape, the same size as the other maps. No people or animals.
+
+```text
+Same style, same slanted top-down viewing angle and same scale as the attached map. This is
+the next place along the same path: a creek that runs down to the lake. A game map background
+with no characters and no animals in it. Clear soft daylight, even flat lighting, no strong
+shadows.
+
+At the top, left of centre, a small waterfall drops over mossy fieldstone rocks into a round,
+calm pool of clear water about a quarter of the picture wide. From the pool a creek a little
+wider than the footbridge is long flows down through the middle of the picture and leaves at
+the bottom edge, left of centre. The water is open and clearly visible along its whole length.
+
+A sturdy footbridge of mossy fieldstone piers and weathered timber planks crosses the creek in
+the middle of the picture, running left to right. It is wide and flat, with low rails only at
+the sides, and nothing covers its deck.
+
+A winding dirt path enters at the right edge about three quarters of the way down, leads to
+the bridge, crosses it, and continues to the left edge of the picture. A short side path leads
+from the bridge up along the right bank to a flat, open grassy ledge beside the pool, with two
+flat fieldstones at the water's edge.
+
+Two large weeping willow trees stand on the banks, one on the far left and one on the far
+right, their long branches trailing towards the water. Their canopies do not cover the path,
+the bridge or the ledge by the pool. Elsewhere: mossy fieldstones, ferns, reeds at the water's
+edge, wildflowers, open walkable grass on both banks.
+
+[STYLE]
+```
+
+## 16. Willow Creek props → `props-creek.png`
+
+Size: landscape. Attach `willow-creek-day.png`.
+
+```text
+Same style and viewing angle as the attached map. The following objects, each painted
+separately on a transparent background, evenly spaced in a row, not touching, with no ground,
+no water and no shadow under them: a large weeping willow tree with long hanging branches; a
+single long curtain of hanging willow branches without a trunk; a wooden painter's easel
+holding a small unfinished canvas of a lake; a clump of ferns.
+
+[STYLE]
+```
+
+## 17. Two new fish → `fish-4.png`
+
+Size: landscape. Optional: the creek already has Willow Trout and Silver Dace.
+
+```text
+Same style and same layout as the last fish picture: two fish side by side on a transparent
+background, well separated, side view, facing left, friendly and slightly round rather than
+realistic, with a dot eye.
+
+1. Bridge Barbel: long and sturdy, warm bronze with a cream belly, four short whiskers,
+reddish fins.
+2. Waterfall Grayling: slim and silvery lilac-grey with a very tall, sail-like back fin
+spotted in faded coral and teal.
+
+[STYLE]
+```
+
+| # | File | Got it |
+|---|---|---|
+| 15 | `willow-creek-day.png` | ☐ |
+| 16 | `props-creek.png` | ☐ |
+| 17 | `fish-4.png` (optional) | ☐ |

@@ -29,12 +29,15 @@ SHEETS = {
     "items": ("items.png", 4, 4, 0.4, True, "centre", 130),
     "fish3": ("fish-3.png", 2, 1, 0.35, False, "centre"),
     "reedProps": ("props-reeds.png", 4, 1, 0.5, False, "feet"),
+    "fish4": ("fish-4.png", 2, 1, 0.35, False, "centre"),
+    "creekProps": ("props-creek.png", 4, 1, 0.5, False, "feet"),
 }
 
 # name in the game: picture of the whole place
 MAPS = {
     "map": ("home-dock-day.jpeg", "home-dock.jpg"),
     "reedsMap": ("reed-shallows-day.jpeg", "reed-shallows.jpg"),
+    "creekMap": ("willow-creek-day.jpeg", "willow-creek.jpg"),
 }
 
 

@@ -416,6 +416,54 @@ window.ATLAS = {
    ]
   ]
  },
+ "fish4": {
+  "src": "assets/game/fish4.png",
+  "cols": 2,
+  "rows": 1,
+  "cw": 212,
+  "ch": 107,
+  "ax": 106,
+  "ay": 53,
+  "ref": 99.4,
+  "sizes": [
+   [
+    204,
+    99
+   ],
+   [
+    201,
+    100
+   ]
+  ]
+ },
+ "creekProps": {
+  "src": "assets/game/creekProps.png",
+  "cols": 4,
+  "rows": 1,
+  "cw": 210,
+  "ch": 245,
+  "ax": 91,
+  "ay": 241,
+  "ref": 237.5,
+  "sizes": [
+   [
+    202,
+    238
+   ],
+   [
+    129,
+    227
+   ],
+   [
+    98,
+    220
+   ],
+   [
+    148,
+    116
+   ]
+  ]
+ },
  "lamp": {
   "src": "assets/game/lamp.png",
   "x": 716,
@@ -430,6 +478,11 @@ window.ATLAS = {
  },
  "reedsMap": {
   "src": "assets/game/reed-shallows.jpg",
+  "w": 1248,
+  "h": 832
+ },
+ "creekMap": {
+  "src": "assets/game/willow-creek.jpg",
   "w": 1248,
   "h": 832
  }

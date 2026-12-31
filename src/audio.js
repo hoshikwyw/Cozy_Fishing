@@ -16,7 +16,7 @@
   let ctx = null, master, musicBus, ambBus, echo;
   let muted = false, mood = 'day', calm = 0, chordIndex = 0;
   let nextPluck = 0, nextChord = 0, nextBird = 0, padVoices = [];
-  let cricketGain, waterGain;
+  let cricketGain, waterGain, waterLevel = 0.3;
 
   function noiseBuffer(seconds) {
     const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
@@ -177,6 +177,8 @@
     setMood(name) { if (MOODS[name]) mood = name; },
     // 0 = walking about, 1 = line in the water: the music thins out
     setCalm(v) { calm = v; if (ctx) musicBus.gain.setTargetAtTime(0.55 - v * 0.2, ctx.currentTime, 1.5); },
+    // how loud the water is: louder beside the waterfall
+    setWater(v) { if (!ctx || v === waterLevel) return; waterLevel = v; waterGain.gain.setTargetAtTime(v, ctx.currentTime, 1.2); },
     toggle() { muted = !muted; if (ctx) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.1); return muted; },
     get muted() { return muted; },
     cast() { blip(900, 300, 0.35, 0.04, 'triangle'); },

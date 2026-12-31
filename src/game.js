@@ -122,8 +122,48 @@
       clumps: [[430, 578, 0, 0.8], [640, 612, 0, 0.72], [956, 600, 0, 0.8], [1204, 562, 0, 0.74], [52, 590, 1, 0.8]], // x, y, picture, size
       dragonflies: [[900, 330], [300, 250], [700, 90], [1120, 420], [520, 400]],
       exits: [{ side: 'right', y0: 550, y1: 725, to: 'home', x: 46, y: 696 },
-        { side: 'left', y0: 600, y1: 745, closed: 'The path to Willow Creek is overgrown. Another day.' }],
+        { side: 'left', y0: 600, y1: 745, to: 'creek', x: W - 46, y: 572 }],
     },
+  };
+
+  // ---- Willow Creek: two banks, a footbridge between them, a waterfall and its pool
+  const C_LEFT = [[0, 300], [300, 300], [400, 345], [545, 360], [560, 440], [545, 476], [512, 490], [432, 528], [470, 545], [470, 598], [400, 618], [300, 642], [180, 698], [0, 755]];
+  const C_RIGHT = [[900, 236], [932, 236], [932, 330], [1248, 330], [1248, 826], [612, 826], [625, 780], [650, 700], [705, 658], [770, 648], [862, 572],
+    [885, 545], [895, 510], [890, 450], [840, 430], [790, 412], [705, 355], [700, 335], [775, 300], [880, 255]];
+  const C_BRIDGE = [[432, 528], [512, 490], [547, 474], [620, 480], [689, 497], [762, 524], [858, 570], [766, 646], [741, 636], [668, 598], [592, 567], [521, 544]];
+  const C_WATER = [[330, 200], [890, 200], [905, 520], [775, 660], [640, 826], [0, 826], [0, 760], [470, 600], [560, 440], [545, 360], [400, 345], [330, 280]];
+  const creekDeck = (x, y) => inPoly(x, y, C_BRIDGE);
+  const creekLand = (x, y) => inPoly(x, y, C_LEFT) || inPoly(x, y, C_RIGHT) || creekDeck(x, y);
+  const creekWater = (x, y) => inPoly(x, y, C_WATER) && !creekLand(x, y) &&
+    !creekLand(x - 16, y) && !creekLand(x + 16, y) && !creekLand(x, y - 12) && !creekLand(x, y + 12);
+  // the near rail of the bridge is painted again over anyone standing on the deck: posts [x, top, bottom], beam height at each post
+  const C_POSTS = [[451, 479, 554, 496], [521, 488, 563, 502], [592, 504, 579, 516], [668, 530, 611, 545], [741, 566, 650, 582]];
+  const creekOverlays = [];
+  C_POSTS.forEach(([x, top, bottom, beam], i) => {
+    creekOverlays.push({ y: bottom, poly: [[x - 9, top], [x + 9, top], [x + 9, bottom], [x - 9, bottom]] });
+    const next = C_POSTS[i + 1] || [760, 0, bottom, 592], prev = i ? null : [436, 0, bottom, 492];
+    for (const o of [next, prev]) {
+      if (!o) continue;
+      creekOverlays.push({ y: Math.max(bottom, o[2]), poly: [[x, beam - 7], [o[0], o[3] - 7], [o[0], o[3] + 8], [x, beam + 8]] });
+    }
+  });
+  PLACES.creek = {
+    id: 'creek', name: 'Willow Creek', img: 'creekMap',
+    land: creekLand, deck: creekDeck, water: creekWater,
+    blocks: [
+      [[55, 380], [125, 380], [140, 470], [40, 470]], // left willow
+      [[1120, 330], [1185, 330], [1210, 445], [1100, 445]], // right willow
+      [[170, 420], [250, 420], [250, 452], [170, 452]], [[395, 368], [470, 368], [470, 402], [395, 402]], [[628, 748], [722, 748], [722, 800], [628, 800]], // rocks
+      [[910, 540], [950, 540], [950, 564], [910, 564]], // the easel
+    ],
+    lights: [], laps: [[480, 588], [720, 652], [742, 322], [660, 344]],
+    clumpSheet: 'creekProps', clumps: [[306, 566, 3, 0.5], [1016, 668, 3, 0.55], [1090, 424, 3, 0.5]], // ferns
+    curtains: [[985, 150, 1, 470], [1212, 168, 1, 470], [252, 138, 1, 480], [28, 150, 1, 480]], // hanging willow branches: x, y of the top, size, drawn in front of anyone above this line
+    props: [['creekProps', 2, 930, 560, 0.5]], // Tobias's easel
+    overlays: creekOverlays, fall: true, waterSound: 0.8,
+    dragonflies: [[620, 270], [300, 740]],
+    exits: [{ side: 'right', y0: 480, y1: 665, to: 'reeds', x: 46, y: 680 },
+      { side: 'left', y0: 440, y1: 610, closed: 'A narrow path climbs away through the ferns. Juno says it only goes somewhere at night.' }],
   };
   let place = PLACES[params.get('place')] || PLACES.home;
   const isWater = (x, y) => place.water(x, y);
@@ -141,14 +181,16 @@
     { id: 'minnow', sheet: 'fish1', f: 0, name: 'Dawn Minnow', when: { home: { dawn: 6, day: 2 }, reeds: { dawn: 2 } }, len: [5, 9], pull: 0.5, time: 3.5, text: 'Always first up. Tells everyone.' },
     { id: 'perch', sheet: 'fish1', f: 1, name: 'Reed Perch', when: { reeds: { dawn: 2, day: 5, dusk: 3 }, home: { day: 2, dusk: 1 } }, len: [16, 30], pull: 0.9, time: 5.5, text: 'Stripes for hiding, not for showing off.' },
     { id: 'carp', sheet: 'fish1', f: 2, name: 'Pudding Carp', when: { home: { day: 1.5, dusk: 2 } }, len: [38, 70], pull: 1.3, time: 8, text: 'Has never once hurried.' },
-    { id: 'trout', sheet: 'fish1', f: 3, name: 'Willow Trout', when: { home: { dawn: 2, day: 3 } }, len: [22, 42], pull: 1.1, time: 6, text: 'Lives where the water talks.' },
+    { id: 'trout', sheet: 'fish1', f: 3, name: 'Willow Trout', when: { creek: { dawn: 3, day: 5, dusk: 1 }, home: { day: 1.5 } }, len: [22, 42], pull: 1.1, time: 6, text: 'Lives where the water talks.' },
     { id: 'bream', sheet: 'fish1', f: 4, name: 'Button Bream', when: { home: { dusk: 6, day: 1.5, night: 1 } }, len: [14, 26], pull: 0.7, time: 5, text: 'Round as a coat button and about as bothered.' },
     { id: 'loach', sheet: 'fish1', f: 5, name: 'Teacup Loach', when: { reeds: { dawn: 4, dusk: 1, night: 4 }, home: { night: 2 } }, len: [6, 11], pull: 0.6, time: 4, text: 'Fits in one. Do not try.' },
     { id: 'tench', sheet: 'fish3', f: 0, name: 'Bulrush Tench', when: { reeds: { day: 3, dusk: 4, night: 2 } }, len: [25, 45], pull: 1.2, time: 7, text: 'Moves like it is thinking about something else.' },
     { id: 'darter', sheet: 'fish3', f: 1, name: 'Dragonfly Darter', when: { reeds: { dawn: 3, day: 4 } }, len: [4, 7], pull: 0.5, time: 3.5, text: 'Gone before you finish saying its name.' },
+    { id: 'barbel', sheet: 'fish4', f: 0, name: 'Bridge Barbel', when: { creek: { day: 3, dusk: 4, night: 4 } }, len: [30, 60], pull: 1.2, time: 7.5, text: 'Keeps to the shade under the bridge. Has opinions about it.' },
+    { id: 'grayling', sheet: 'fish4', f: 1, name: 'Waterfall Grayling', when: { creek: { dawn: 3, day: 2, dusk: 3 } }, len: [25, 45], pull: 1.0, time: 6, text: 'Wears its best fin every day, in case.' },
     { id: 'sunfish', sheet: 'fish2', f: 0, name: 'Lily Sunfish', when: {}, len: [12, 22], pull: 0.7, time: 5, text: 'Naps under the pads until lunch.', place: 'Lily Cove' },
     { id: 'catfish', sheet: 'fish2', f: 1, name: 'Humming Catfish', when: { home: { night: 2.5 } }, len: [45, 95], pull: 1.4, time: 9, text: 'You feel it in the rod before you hear it.' },
-    { id: 'dace', sheet: 'fish2', f: 2, name: 'Silver Dace', when: { home: { dawn: 4 } }, len: [10, 18], pull: 0.8, time: 4.5, text: 'A handful of spilled coins.' },
+    { id: 'dace', sheet: 'fish2', f: 2, name: 'Silver Dace', when: { creek: { dawn: 5, day: 1 }, home: { dawn: 4 } }, len: [10, 18], pull: 0.8, time: 4.5, text: 'A handful of spilled coins.' },
     { id: 'pike', sheet: 'fish2', f: 3, name: 'Mist Pike', when: {}, len: [50, 100], pull: 1.5, time: 9, text: 'Arrives with the fog and leaves with it.', place: 'the Deep' },
     { id: 'tetra', sheet: 'fish2', f: 4, name: 'Firefly Tetra', when: { home: { night: 5 }, reeds: { night: 2 } }, len: [3, 6], pull: 0.4, time: 3.5, text: 'Glows a little. Embarrassed about it.' },
     { id: 'koi', sheet: 'fish2', f: 5, name: 'Lantern Koi', when: {}, len: [60, 90], pull: 1.2, time: 10, text: 'Older than the dock. Lets you win.', place: 'Moon Pond' },
@@ -237,7 +279,7 @@
           thanks: ['I KNEW IT. I knew it I knew it.', 'I drew you a map. It goes to a pond that is only there at night. I have not finished the path yet, though.'] },
       ],
       chat: ['Why do fish never blink?', 'I tried to put the moon in a jar. It keeps getting out.', 'Your cat let me pat it. Four times.'] },
-    { id: 'tobias', name: 'Tobias', f: 3, x: 1150, y: 422, size: 0.97, when: ['dawn', 'day', 'dusk'],
+    { id: 'tobias', name: 'Tobias', f: 3, x: 1150, y: 422, size: 0.97, when: ['dawn', 'day', 'dusk'], spots: { day: ['creek', 986, 564] },
       hello: ['Oh, hello. Do not mind me. I am Tobias. I paint the lake.',
         'The same view, every day. Every evening I wipe it off. The light was better in my head.'],
       wishes: [
@@ -550,6 +592,7 @@
     if (state === 'title') return;
     clock = (clock + dt / DAY_SECONDS) % 1;
     Sound.setMood(period());
+    Sound.setWater(place.waterSound || 0.3);
     Sound.setCalm(state === 'wait' || state === 'nibble' ? 1 : state === 'reel' ? 0.6 : 0);
 
     if (state === 'travel') {
@@ -786,6 +829,23 @@
       ctx.strokeStyle = `rgba(255,255,250,${0.22 * (1 - t)})`;
       ctx.beginPath(); ctx.ellipse(px, py + 14, 10 + t * 16, 3 + t * 5, 0, 0, 6.3); ctx.stroke();
     }
+    if (place.fall) {
+      for (let i = 0; i < 22; i++) { // streaks of falling water
+        const x = 424 + (i * 37) % 96, y = 96 + (time * (70 + (i % 5) * 9) + i * 31) % 92;
+        ctx.strokeStyle = `rgba(255,255,255,${0.18 + 0.2 * Math.sin(i * 1.7) ** 2})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 1, y + 13); ctx.stroke();
+      }
+      for (let i = 0; i < 9; i++) { // foam where it lands
+        const a = 0.5 + 0.5 * Math.sin(time * 3 + i * 2.1);
+        ctx.fillStyle = `rgba(255,255,255,${0.12 + a * 0.2})`;
+        ctx.beginPath(); ctx.arc(432 + i * 12 + Math.sin(time * 2 + i) * 3, 197 + (i % 3) * 5, 5 + a * 4, 0, 6.3); ctx.fill();
+      }
+      for (let i = 0; i < 3; i++) { // rings spreading across the pool
+        const t = (time * 0.28 + i / 3) % 1;
+        ctx.strokeStyle = `rgba(255,255,250,${0.3 * (1 - t)})`; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(486, 222, 30 + t * 150, 8 + t * 44, 0, 0, Math.PI); ctx.stroke();
+      }
+    }
     for (const r of ripples) {
       const t = r.t / 2.2;
       ctx.strokeStyle = `rgba(255,255,250,${0.5 * (1 - t)})`;
@@ -829,13 +889,30 @@
     // reeds that sway, and lean away from whoever brushes past
     for (const c of place.clumps) {
       things.push({ y: c[1], draw: () => {
-        const a = ATLAS.reedProps, dx = wren.x - c[0], near = Math.abs(dx) < 50 && Math.abs(wren.y - c[1]) < 34;
+        const sheet = place.clumpSheet || 'reedProps', a = ATLAS[sheet], dx = wren.x - c[0], near = Math.abs(dx) < 50 && Math.abs(wren.y - c[1]) < 34;
         const want = near ? (dx > 0 ? -1 : 1) * 0.16 * (1 - Math.abs(dx) / 50) : 0;
         c[4] += (want - c[4]) * 0.12;
         ctx.save(); ctx.translate(c[0], c[1]);
         ctx.rotate(Math.sin(time * 1.1 + c[0]) * 0.03 + c[4]); ctx.scale(c[3], c[3]);
-        ctx.drawImage(img.reedProps, c[2] * a.cw, 0, a.cw, a.ch, -a.ax, -a.ay + 6, a.cw, a.ch);
+        ctx.drawImage(img[sheet], c[2] * a.cw, 0, a.cw, a.ch, -a.ax, -a.ay + 6, a.cw, a.ch);
         ctx.restore();
+      } });
+    }
+    for (const c of place.curtains || []) {
+      things.push({ y: c[3], draw: () => {
+        const a = ATLAS.creekProps, h = a.sizes[1][1];
+        ctx.save(); ctx.translate(c[0], c[1]);
+        ctx.rotate(Math.sin(time * 0.8 + c[0]) * 0.045); ctx.scale(c[2], c[2]);
+        ctx.drawImage(img.creekProps, a.cw, 0, a.cw, a.ch, -a.ax, -(a.ay - h), a.cw, a.ch);
+        ctx.restore();
+      } });
+    }
+    for (const [sheet, f, x, y, size] of place.props || []) things.push({ y, draw: () => frame(sheet, f, x, y, size) });
+    for (const o of place.overlays || []) {
+      things.push({ y: o.y, draw: () => {
+        ctx.save(); ctx.beginPath();
+        o.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath(); ctx.clip(); ctx.drawImage(img[place.img], 0, 0, W, H); ctx.restore();
       } });
     }
     for (const n of NPCS) {
@@ -1176,18 +1253,18 @@
   function drawJournal() {
     const got = FISH.filter(f => journal[f.id]).length;
     const [x, y, w] = journalFrame('Fish', `${got} of ${FISH.length} found   ·   Tab to turn the page   ·   J to close`);
-    const cols = 5, cw = (w - 60) / cols, chh = 172;
+    const cols = 6, cw = (w - 60) / cols, chh = 172;
     FISH.forEach((f, i) => {
       const cx = x + 30 + (i % cols) * cw + cw / 2, cy = y + 126 + Math.floor(i / cols) * chh;
       const j = journal[f.id];
       ctx.fillStyle = j ? 'rgba(127,184,176,0.22)' : 'rgba(74,59,48,0.06)';
       roundRect(cx - cw / 2 + 6, cy, cw - 12, chh - 12, 14); ctx.fill();
-      fishPicture(f, cx, cy + 58, cw - 44, 88, !!j);
+      fishPicture(f, cx, cy + 58, cw - 30, 80, !!j);
       ctx.textAlign = 'center';
       if (j) {
-        ctx.fillStyle = INK; ctx.font = `17px ${FONT}`; ctx.fillText(f.name, cx, cy + 122);
+        ctx.fillStyle = INK; ctx.font = `16px ${FONT}`; ctx.fillText(f.name, cx, cy + 122);
         ctx.fillStyle = 'rgba(74,59,48,0.65)'; ctx.font = `13px ${FONT}`;
-        ctx.fillText(`caught ${j.count}   ·   best ${j.best} cm`, cx, cy + 143);
+        ctx.fillText(`${j.count} caught  ·  ${j.best} cm`, cx, cy + 143);
         if (store.basket[f.id]) { // how many are in the basket
           ctx.fillStyle = MUSTARD; ctx.beginPath(); ctx.arc(cx + cw / 2 - 24, cy + 18, 12, 0, 6.3); ctx.fill();
           ctx.fillStyle = INK; ctx.font = `14px ${FONT}`; ctx.fillText(store.basket[f.id], cx + cw / 2 - 24, cy + 19);
